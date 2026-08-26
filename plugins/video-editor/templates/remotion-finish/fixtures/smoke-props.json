@@ -1,5 +1,5 @@
 {
-  "baseVideo": "jobs/smoke/base.mp4",
+  "baseVideo": "jobs/setup-smoke/base.mp4",
   "width": 576,
   "height": 1024,
   "fps": 30,
