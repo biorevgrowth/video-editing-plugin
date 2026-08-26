@@ -1,0 +1,98 @@
+---
+description: "Full local video pipeline: footage in, finished vertical video out"
+argument-hint: "{brand-slug} {path-to-footage-or-project}"
+---
+
+# /video-editor:video-produce
+
+Runs the full local video pipeline: transcribe, shot map, storyboard, EDL, rough cut, grade, kinetic captions, music and SFX, loudness, QA. Client review gates sit at exactly the taste decisions; everything else runs.
+
+## Step 0: Prerequisite check (STOP conditions)
+
+1. Read `~/.video-editor.json`. If it is missing, STOP and tell the user to run `/video-editor:video-setup`.
+2. Use its values everywhere below: `configVersion`, `python`, `remotionDir`, `remotionBin`, `musicLibraryIndex`, `ffmpeg`, `ffprobe`. All are absolute paths. Never use ambient `python3`, `npx`, or PATH lookups for production steps.
+3. Read `version` from `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json`. If it differs from the config's `runtimeVersion`, STOP and tell the user: "Plugin and runtime versions differ. Run /video-editor:video-setup to synchronize, then retry."
+
+## Step 1: Brief (ask, do not assume)
+
+Brand, purpose (organic or paid), target placements and dimensions, duration target, speaker identity for the lower-third (confirmed name ONLY, never inferred), music intent, deadline. Ask for the ORIGINAL camera or phone export, not a WhatsApp or Messenger transfer; that one intake change outranks every processing step. If footage is a compressed proxy, say so in the deliverable manifest and proceed. Record the privacy classification and the allowed transcription method; local transcription is the default and nothing is uploaded without explicit authorization.
+
+## Step 2: Core edit setup (video-editing skill)
+
+Invoke the `video-editing` skill and follow its workflow with the configured tools:
+
+```bash
+S=${CLAUDE_PLUGIN_ROOT}/skills/video-editing/scripts
+P={python from ~/.video-editor.json}
+$P $S/video_project.py init {project-dir} --client {brand-slug} --title "..." \
+  --width W --height H --fps N
+$P $S/video_project.py inventory {project-dir}
+$P $S/transcribe.py {source} {project-dir} --model medium
+{ffmpeg} -i {src} -vf "select='gt(scene,0.18)',metadata=print:file=-" -an -f null -  # shot map
+```
+
+Integrity gates (non-negotiable): re-transcribe the assembled cut later and diff against intent; audio-stream MD5 versus source for picture-only edits; treat approximation outputs (histogram maps, mid-range scene scores) as unconfirmed until frame-checked. Flag domain-suspect transcript words for the client regardless of confidence.
+
+## Step 3: Storyboard (CLIENT REVIEW GATE, before any EDL)
+
+After transcribing and shot-mapping all sources, author the take-selection plan as a storyboard (see the skill's `references/storyboard-contract.md`): one beat per narrative moment with intent, VO text plus transcript anchor, picture plus timestamp, overlay plan, and every rejected take with a written reason.
+
+```bash
+$P $S/storyboard.py {project-dir}   # renders storyboard.md plus a frame per beat
+```
+
+The client reviews and redlines the STORYBOARD (reorder beats, swap takes, change overlays). This is the cheapest point to change anything. No EDL exists before this gate. Only after approval, author `edit/final-edit.json` with scene ids tracing 1:1 to approved beats. Plan changes mid-edit go storyboard-first.
+
+## Step 4: EDL and rough cut
+
+```bash
+$P $S/video_project.py validate {project-dir}
+$P $S/video_project.py render {project-dir}
+$P $S/video_project.py verify {project-dir}
+$P $S/video_project.py review-frames {project-dir}
+```
+
+Verify the rough cut before any expensive render: re-transcribe it and diff against the approved storyboard text.
+
+## Step 5: Grade (CLIENT REVIEW GATE)
+
+Probe the color profile first (never guess log versus Rec.709). Render 3 labeled still-pair previews (safe, punchy, stylized) at two timestamps; the client picks. Record the choice and the rejects in `grade/grade.json`.
+
+## Step 6: Remotion staging and finishing pass
+
+```bash
+$P $S/captions_pages.py {normalized-transcript}.json pages.json
+```
+
+Build the finishing props: pages, brand tokens (`accent`, `text`, `textSoft`, `background`), emphasis cues on word onsets, `lowerThird` (confirmed name only), `endCard` (real logo asset only).
+
+Staging contract (the `video-finish` composition resolves media with `staticFile()`):
+
+1. Create a collision-safe staging directory `{remotionDir}/public/jobs/{project-id}/` where `{project-id}` is unique per project.
+2. Copy the graded base video and optional logo into it. Never reference source media from the plugin cache or by absolute path in props.
+3. Props use relative paths like `jobs/{project-id}/base-graded.mp4`.
+4. Render stills FIRST, then motion, invoking the configured binary directly:
+
+```bash
+cd {remotionDir}
+{remotionBin} still src/index.ts video-finish check.png --frame=N --props={props.json}
+{remotionBin} render src/index.ts video-finish out/{project-id}.mp4 --codec=h264 --crf=18 --props={props.json}
+```
+
+Rules: an emphasis headline REPLACES the caption at its beat, never both; emphasis style (chip, editorial, impact) is a CLIENT REVIEW GATE, render the comparison stills; the grade applies before overlays so type stays clean; captions use the corrected transcript.
+
+## Step 7: Music and SFX (CLIENT REVIEW GATE on the pick)
+
+Read the library index at the configured `musicLibraryIndex` (a project-local index may override it only when the user explicitly supplies one). Filter by category, BPM, and length. Respect the index's `scope`: never use music whose license scope does not cover this project. Respect `platform_limits`. Suggest 2 or 3 candidates; the client picks.
+
+SFX sweetening: analyze the waveform (silencedetect plus per-second RMS) before cutting; trims peak at -6 dBFS. When downloading from third-party accounts, fetch 2 or 3 files per burst, never bulk.
+
+## Step 8: Deliver
+
+Mux audio (two-pass loudnorm to -14 LUFS; set TP -1.5 before the codec to absorb AAC overshoot, verify measured true peak at or below -1.0), `-c:v copy` from the Remotion render. QA is measured, never asserted: dimensions, constant frame rate, duration, loudness, re-transcription match against the approved storyboard. Write the asset manifest (provenance chain, licenses, blockers) in `renders/reports/`. Report file paths and unresolved judgment calls.
+
+Cleanup: after verified delivery, remove only the explicit `{remotionDir}/public/jobs/{project-id}/` staging directory. On failure, report its exact path and clean it before a retry. Never recursively delete `public/` or `~/video-editor/`.
+
+## Failure gates
+
+Stop and report per the video-editing skill's gates. Additionally: no speaker name without client confirmation; no music outside the license scope of the configured library; compressed-proxy source ceiling always disclosed in the manifest.

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "1",
+  "source": "your licensed music provider(s)",
+  "created": "",
+  "scope": "state the license holder here: who may use these files, and for which brand or entity",
+  "trackCount": 0,
+  "totalMB": 0,
+  "tracks": [],
+  "sfx": [],
+  "sfx_note": "",
+  "pending": [],
+  "platform_limits": {
+    "daily_download_cap": 0,
+    "hit_on": "",
+    "note": ""
+  }
+}
