@@ -1,0 +1,8 @@
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store
+plugins/video-editor/templates/remotion-finish/public/*
+!plugins/video-editor/templates/remotion-finish/public/.gitkeep
+plugins/video-editor/templates/remotion-finish/out/
+plugins/video-editor/templates/remotion-finish/check.png
