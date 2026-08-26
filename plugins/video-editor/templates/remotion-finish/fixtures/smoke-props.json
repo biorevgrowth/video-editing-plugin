@@ -1,0 +1,35 @@
+{
+  "baseVideo": "jobs/smoke/base.mp4",
+  "width": 576,
+  "height": 1024,
+  "fps": 30,
+  "baseDurationSeconds": 10,
+  "brand": {
+    "accent": "#3B82F6",
+    "text": "#FFFFFF",
+    "textSoft": "#D6E2F5",
+    "background": "#0B0F14"
+  },
+  "timing": {
+    "revealFrames": 13,
+    "overlayOutFrames": 8,
+    "emphasisDelayFrames": 3
+  },
+  "pages": [
+    {
+      "text": "smoke test render",
+      "start": 0.4,
+      "end": 2.2,
+      "tokens": [
+        { "text": "smoke", "start": 0.4, "end": 0.9 },
+        { "text": "test", "start": 0.9, "end": 1.4 },
+        { "text": "render", "start": 1.4, "end": 2.0 }
+      ]
+    }
+  ],
+  "emphasis": [{ "text": "SMOKE PASS", "at": 3, "duration": 2 }],
+  "emphasisStyle": "chip",
+  "lowerThird": null,
+  "endCard": null,
+  "progressBar": true
+}
