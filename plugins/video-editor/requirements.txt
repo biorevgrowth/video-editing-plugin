@@ -1,0 +1,8 @@
+# Pinned local-transcription environment for the video-editor plugin.
+# Installed by /video-editor:video-setup into ~/video-editor/venv (Python 3.10+).
+# These are the exact versions the pipeline was tested with.
+openai-whisper==20250625
+torch==2.13.0
+numpy==2.4.6
+tiktoken==0.13.0
+numba==0.66.0
