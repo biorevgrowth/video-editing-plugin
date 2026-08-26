@@ -1,6 +1,8 @@
 {
   "name": "video-editor",
   "description": "Transcript-first video editing with Claude: local Whisper transcription, EDL picture cuts via FFmpeg, Remotion captions and finishing, measured QA gates.",
-  "version": "1.0.1",
-  "author": { "name": "Shaun Thresher" }
+  "version": "1.0.2",
+  "author": {
+    "name": "Shaun Thresher"
+  }
 }

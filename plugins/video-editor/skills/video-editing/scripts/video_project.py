@@ -939,7 +939,8 @@ def evaluate_fps(
     """Compare a render's frame rate against the EDL.
 
     Neither FFprobe measure is trustworthy alone, so the check passes when *either* one
-    matches the expected rate:
+    matches the expected rate (``r_frame_rate`` also matches as an exact integer
+    multiple of it, since it is a tick rate):
 
     - ``avg_frame_rate`` is frames divided by duration. Concatenating segments leaves it
       slightly under nominal even when the output is genuinely constant frame rate,
@@ -964,7 +965,16 @@ def evaluate_fps(
         errors.append(f"fps could not be measured, expected {expected_fps}")
         return errors, warnings
 
-    if not any(abs(value - expected) <= tolerance for value in measured):
+    nominal_ok = False
+    if is_number(nominal_fps) and expected > 0:
+        nominal = float(nominal_fps)
+        multiple = round(nominal / expected)
+        nominal_ok = abs(nominal - expected) <= tolerance or (
+            multiple >= 2 and abs(nominal - multiple * expected) <= tolerance * multiple
+        )
+    average_ok = is_number(average_fps) and abs(float(average_fps) - expected) <= tolerance
+
+    if not (nominal_ok or average_ok):
         reported = " / ".join(f"{value:g}" for value in measured)
         errors.append(f"fps is {reported}, expected {expected_fps}")
         return errors, warnings

@@ -159,6 +159,16 @@ class VerifyFpsTests(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual(warnings, [])
 
+    def test_tick_base_multiple_with_concat_drift_passes(self) -> None:
+        # Found in the plugin's first E2E dry-run: after a concat the muxer's
+        # tail padding drags avg_frame_rate past tolerance on a short piece
+        # (0.25/4.53 = 0.0552 < |29.9388 - 30|) while r_frame_rate probes as an
+        # integer multiple of the declared rate. Neither measure matches alone;
+        # the docstring's multiple rule must be honored.
+        errors, warnings = video_project.evaluate_fps(60.0, 29.9388, 30, 4.53)
+        self.assertEqual(errors, [])
+        self.assertEqual(warnings, [])
+
     def test_variable_frame_rate_warns_without_failing(self) -> None:
         errors, warnings = video_project.evaluate_fps(30.0, 24.1, 30, 22.9)
         self.assertEqual(errors, [])
