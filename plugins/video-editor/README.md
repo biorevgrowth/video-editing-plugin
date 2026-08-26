@@ -1,0 +1,67 @@
+# video-editor
+
+Transcript-first video editing driven by Claude Code. Claude transcribes your footage locally, proposes a storyboard you approve before anything is cut, then executes the edit: FFmpeg picture cuts, a graded look you pick, kinetic captions and finishing graphics rendered with Remotion, and measured delivery QA. Everything renders on your machine; your footage never leaves it by default.
+
+## Private GitHub access
+
+You must already be a read collaborator on this repository. Before opening Claude Code, verify in a terminal:
+
+```bash
+gh auth status
+```
+
+If that fails, run `gh auth login`, complete the browser flow, and confirm `gh auth status` succeeds.
+
+## Install
+
+Inside Claude Code, run these three commands in order:
+
+```
+/plugin marketplace add biorevgrowth/video-editing-plugin
+/plugin install video-editor@biorevgrowth-tools
+/video-editor:video-setup
+```
+
+Commands from installed plugins are namespaced: type `/video-editor:` and both commands autocomplete. Setup asks before it installs anything and finishes with a PASS/FAIL report.
+
+Zip fallback (only if GitHub access is not workable): unzip the delivered archive, then `/plugin marketplace add /path/to/video-editing-plugin`. This is a one-time channel; every update needs a replacement zip.
+
+## Requirements
+
+- macOS or Ubuntu/Debian Linux (other Linux distributions are unsupported in v1)
+- About 8 GB free disk: the Whisper `medium` transcription model (about 1.5 GB), the Remotion runtime, and working render space
+- A GitHub account with access to this repository
+- Setup installs the remaining approved dependencies (ffmpeg, an isolated Python environment, Node, the official Remotion best-practices skill)
+
+## Your first edit
+
+1. Put your footage files in one folder. Use the original camera or phone exports, not WhatsApp or Messenger transfers.
+2. Run `/video-editor:video-produce your-brand /path/to/that/folder`.
+3. Approve or redline the storyboard. Nothing is cut before you approve it.
+4. Pick the grade from three labeled previews, then pick the music from your library.
+5. Receive the finished video and its QA report in the project's `renders/` folder.
+
+## What is not included
+
+Music files and music licenses. You license your own tracks and register them in the library index that setup creates (path shown in the setup report; see its README for the format). The produce command only suggests tracks whose license covers your project.
+
+## Privacy
+
+Transcription runs locally through Whisper by default. No footage or audio is uploaded anywhere without your explicit authorization. Temporary Remotion staging media is cleaned up after each verified delivery.
+
+## Remotion license
+
+The finishing renderer uses Remotion. Remotion is free for individuals and for-profit organizations with up to 3 employees; larger for-profit companies need a company license from remotion.pro. Confirm your own eligibility before production use. This note states the requirement and is not legal advice.
+
+## Updates and support
+
+Updates are manual. Run, in order:
+
+```
+/plugin marketplace update biorevgrowth-tools
+/plugin update video-editor@biorevgrowth-tools
+```
+
+Then restart Claude Code (the restart activates the new plugin version) and run `/video-editor:video-setup` again. Setup synchronizes the render runtime to the new version and never touches your music library. If you skip setup after an update, `/video-editor:video-produce` stops and tells you to run it.
+
+Support: contact Shaun.
