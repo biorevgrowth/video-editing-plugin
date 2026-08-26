@@ -28,7 +28,7 @@ Zip fallback (only if GitHub access is not workable): unzip the delivered archiv
 
 ## Requirements
 
-- macOS or Ubuntu/Debian Linux (other Linux distributions are unsupported in v1)
+- macOS (Linux and Windows are not supported in v1)
 - About 8 GB free disk: the Whisper `medium` transcription model (about 1.5 GB), the Remotion runtime, and working render space
 - A GitHub account with access to this repository
 - Setup installs the remaining approved dependencies (ffmpeg, an isolated Python environment, Node, the official Remotion best-practices skill)

@@ -6,16 +6,13 @@ description: "One-command environment setup and runtime sync for the video-edito
 
 Idempotent environment setup. Run once after installing the plugin and again after every plugin update. Ask the user before every installation and every model download. Never claim PASS for a component without running its check in this session.
 
-Supported hosts in v1: macOS and Ubuntu/Debian Linux. Detect the platform FIRST. On any other Linux distribution, stop with an unsupported-host report; do not guess package-manager commands.
+Supported host in v1: macOS. Detect the platform FIRST. On any other platform, stop with an unsupported-host report; do not attempt Linux or Windows package commands.
 
 Work through the components in order. Record every resolved value for the final config write.
 
 ## 1. ffmpeg and ffprobe
 
-Run `ffmpeg -version` and `ffprobe -version`; resolve absolute paths with `command -v`. If missing:
-
-- macOS: offer Homebrew (install Homebrew first if absent) and `brew install ffmpeg`
-- Ubuntu/Debian: offer `sudo apt install ffmpeg`
+Run `ffmpeg -version` and `ffprobe -version`; resolve absolute paths with `command -v`. If missing: offer Homebrew (install Homebrew first if absent) and `brew install ffmpeg`
 
 ## 2. Python environment (isolated, pinned)
 
@@ -44,10 +41,7 @@ PASS only if the output matches the expected phrase in `THIRD_PARTY_NOTICES.md`:
 
 ## 4. Node
 
-Require Node 18 or newer; resolve its absolute path. If missing:
-
-- macOS: offer `brew install node`
-- Ubuntu/Debian: offer the NodeSource setup for a current LTS, not an unverified distro package
+Require Node 18 or newer; resolve its absolute path. If missing: offer `brew install node`
 
 ## 5. Official Remotion best-practices skill
 
