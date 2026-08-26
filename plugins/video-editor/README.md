@@ -62,6 +62,6 @@ Updates are manual. Run, in order:
 /plugin update video-editor@biorevgrowth-tools
 ```
 
-Then restart Claude Code (the restart activates the new plugin version) and run `/video-editor:video-setup` again. Setup synchronizes the render runtime to the new version and never touches your music library. If you skip setup after an update, `/video-editor:video-produce` stops and tells you to run it.
+Then run `/reload-plugins` (or restart Claude Code if that command is unavailable in your version; either activates the new plugin version) and run `/video-editor:video-setup` again. Setup synchronizes the render runtime to the new version and never touches your music library. If you skip setup after an update, `/video-editor:video-produce` stops and tells you to run it.
 
 Support: contact Shaun.
