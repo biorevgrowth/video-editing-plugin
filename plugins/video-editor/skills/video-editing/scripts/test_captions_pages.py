@@ -1,0 +1,90 @@
+"""Tests for captions_pages.build_pages and transcribe.normalize."""
+from __future__ import annotations
+
+import unittest
+
+import captions_pages
+import transcribe
+
+
+def w(text: str, start: float, end: float) -> dict:
+    return {"text": text, "start": start, "end": end, "confidence": 0.9}
+
+
+class BuildPagesTests(unittest.TestCase):
+    def test_breaks_on_sentence_end(self) -> None:
+        words = [w("Hello.", 0.0, 0.4), w("World", 0.5, 0.9)]
+        pages = captions_pages.build_pages(words)
+        self.assertEqual([p["text"] for p in pages], ["Hello.", "World"])
+
+    def test_breaks_on_gap(self) -> None:
+        words = [w("one", 0.0, 0.3), w("two", 1.2, 1.5)]  # 0.9s gap
+        pages = captions_pages.build_pages(words, gap_break=0.45)
+        self.assertEqual(len(pages), 2)
+
+    def test_breaks_on_max_words(self) -> None:
+        words = [w(t, i * 0.3, i * 0.3 + 0.2) for i, t in
+                 enumerate(["a", "b", "c", "d"])]
+        pages = captions_pages.build_pages(words, max_words=3, max_chars=99)
+        self.assertEqual([len(p["tokens"]) for p in pages], [3, 1])
+
+    def test_breaks_on_max_chars(self) -> None:
+        words = [w("supercalifragilistic", 0.0, 0.5), w("ex", 0.6, 0.8)]
+        pages = captions_pages.build_pages(words, max_chars=18)
+        self.assertEqual(len(pages), 2)
+
+    def test_token_completeness(self) -> None:
+        words = [w(f"w{i}", i * 0.5, i * 0.5 + 0.4) for i in range(23)]
+        pages = captions_pages.build_pages(words)
+        self.assertEqual(sum(len(p["tokens"]) for p in pages), 23)
+
+    def test_page_end_clamped_to_next_start(self) -> None:
+        words = [w("quick", 0.0, 0.4), w("next.", 0.45, 0.9),
+                 w("Later", 0.95, 1.4)]
+        pages = captions_pages.build_pages(words, max_words=2, hold=0.5)
+        for a, b in zip(pages, pages[1:]):
+            self.assertLessEqual(a["end"], b["start"])
+
+    def test_timing_monotonic(self) -> None:
+        words = [w(f"t{i}", i * 0.4, i * 0.4 + 0.3) for i in range(30)]
+        pages = captions_pages.build_pages(words)
+        starts = [p["start"] for p in pages]
+        self.assertEqual(starts, sorted(starts))
+
+
+class NormalizeTests(unittest.TestCase):
+    FAKE = {
+        "language": "en",
+        "text": " Hello there. ",
+        "segments": [
+            {"start": 0.0, "end": 1.2, "text": " Hello there.",
+             "words": [
+                 {"word": " Hello", "start": 0.0, "end": 0.5, "probability": 0.97},
+                 {"word": " there.", "start": 0.55, "end": 1.2, "probability": 0.91},
+             ]},
+        ],
+    }
+
+    def test_contract_shape(self) -> None:
+        out = transcribe.normalize(self.FAKE, "clip.mp4", 1.25, "medium",
+                                   created_at="2026-07-24T00:00:00Z")
+        self.assertEqual(out["schemaVersion"], "1.0")
+        self.assertEqual(out["source"], "clip.mp4")
+        self.assertEqual(out["provider"]["name"], "local-whisper")
+        self.assertEqual(out["text"], "Hello there.")
+        self.assertEqual(len(out["words"]), 2)
+        self.assertEqual(out["words"][0],
+                         {"text": "Hello", "start": 0.0, "end": 0.5,
+                          "confidence": 0.97})
+        self.assertEqual(out["corrections"], [])
+
+    def test_words_chronological_nonoverlapping(self) -> None:
+        out = transcribe.normalize(self.FAKE, "clip.mp4", 1.25, "medium",
+                                   created_at="2026-07-24T00:00:00Z")
+        ws = out["words"]
+        for a, b in zip(ws, ws[1:]):
+            self.assertLessEqual(a["end"], b["start"])
+
+
+if __name__ == "__main__":
+    unittest.main()

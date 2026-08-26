@@ -1,0 +1,260 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.example/video-editing/final-edit.schema.json",
+  "title": "Transcript-first video edit decision list",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "project",
+    "sourceRoot",
+    "output",
+    "scenes",
+    "graphics"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0"
+    },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "client", "purpose"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "client": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "purpose": {
+          "enum": ["organic", "paid", "internal", "other"]
+        }
+      }
+    },
+    "sourceRoot": {
+      "$ref": "#/$defs/relativePath"
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "width",
+        "height",
+        "fps",
+        "roughCut",
+        "fit",
+        "background",
+        "videoCodec",
+        "audioCodec",
+        "pixelFormat",
+        "sampleRate",
+        "channels",
+        "crf",
+        "preset"
+      ],
+      "properties": {
+        "width": {
+          "$ref": "#/$defs/evenPositiveInteger"
+        },
+        "height": {
+          "$ref": "#/$defs/evenPositiveInteger"
+        },
+        "fps": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "roughCut": {
+          "$ref": "#/$defs/relativePath"
+        },
+        "fit": {
+          "enum": ["contain", "cover", "stretch"]
+        },
+        "background": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "videoCodec": {
+          "const": "libx264"
+        },
+        "audioCodec": {
+          "enum": ["aac", "libfdk_aac"]
+        },
+        "pixelFormat": {
+          "const": "yuv420p"
+        },
+        "sampleRate": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "channels": {
+          "enum": [1, 2]
+        },
+        "crf": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 51
+        },
+        "preset": {
+          "enum": [
+            "ultrafast",
+            "superfast",
+            "veryfast",
+            "faster",
+            "fast",
+            "medium",
+            "slow",
+            "slower",
+            "veryslow"
+          ]
+        }
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/scene"
+      }
+    },
+    "graphics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["timing", "cues"],
+      "properties": {
+        "timing": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "cues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cue"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "nonEmptyString": {
+      "type": "string",
+      "minLength": 1
+    },
+    "relativePath": {
+      "type": "string",
+      "minLength": 1,
+      "not": {
+        "pattern": "^(?:/|[A-Za-z]:[\\\\/])"
+      }
+    },
+    "evenPositiveInteger": {
+      "type": "integer",
+      "minimum": 2,
+      "multipleOf": 2
+    },
+    "clip": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "start", "end", "reason"],
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/relativePath"
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 12
+        },
+        "firstWords": {
+          "type": "string"
+        },
+        "audioGainDb": {
+          "type": "number",
+          "minimum": -30,
+          "maximum": 30
+        }
+      }
+    },
+    "scene": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "candidateTakes",
+        "selectionRationale",
+        "clips"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "candidateTakes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/nonEmptyString"
+          }
+        },
+        "selectionRationale": {
+          "type": "string",
+          "minLength": 12
+        },
+        "clips": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/clip"
+          }
+        }
+      }
+    },
+    "cue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "component", "at", "duration", "props"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "component": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "at": {
+          "type": "number",
+          "minimum": 0
+        },
+        "duration": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "transcriptAnchor": {
+          "type": "string"
+        },
+        "props": {
+          "type": "object"
+        }
+      }
+    }
+  }
+}
