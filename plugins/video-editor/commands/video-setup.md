@@ -53,7 +53,7 @@ npx skills add remotion-dev/skills
 
 Choose the user-level / Claude Code target when the installer prompts. Afterward verify the `remotion-best-practices` skill is discoverable (list the install location) and record that path in the report. If the installer fails, mark this component FAIL with the manual fallback (run the same command later); do not block the rest of setup.
 
-## 6. Versioned Remotion runtime (atomic build and swap)
+## 6. Versioned Remotion runtime (build beside, then cut over)
 
 1. Read `version` from `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json`; call it `pluginVersion`.
 2. Create a fresh temporary build directory `~/video-editor/.runtime-build-{pluginVersion}/` (delete it first if it exists; it must start empty). Never copy into an existing directory.
@@ -71,25 +71,32 @@ node_modules/.bin/remotion still src/index.ts video-finish check.png --frame=45 
 
 Read `check.png`: captions must be visible over the color base with no crash frame. Then remove `public/jobs/setup-smoke/` and `check.png`.
 
-5. Only after PASS: rotate the old runtime out, then move the tested build in.
+5. Only after PASS: give the tested build its own permanent versioned home. **Never move, rename, or delete the runtime that is currently in use.**
 
 ```bash
 STAMP=$(date +%Y%m%d-%H%M%S)
-BACKUP=~/video-editor/remotion-finish.backup-$STAMP
-N=2; while [ -e "$BACKUP" ]; do BACKUP=~/video-editor/remotion-finish.backup-$STAMP-$N; N=$((N+1)); done
-[ -e ~/video-editor/remotion-finish ] && mv ~/video-editor/remotion-finish "$BACKUP"
-mv ~/video-editor/.runtime-build-{pluginVersion} ~/video-editor/remotion-finish
+NEW=~/video-editor/runtime-{pluginVersion}-$STAMP
+N=2; while [ -e "$NEW" ]; do NEW=~/video-editor/runtime-{pluginVersion}-$STAMP-$N; N=$((N+1)); done
+mv ~/video-editor/.runtime-build-{pluginVersion} "$NEW"
 ```
 
-The backup path must be second-resolution and must not already exist. A date-only path collides on a same-day rerun, and `mv` then moves the runtime *inside* the existing backup instead of beside it: the first rerun nests silently and the next one fails with `Directory not empty`. Assert the destination is free before every move, and never move into a path that exists. On failure, leave the old runtime untouched and remove only the temporary build directory.
+The destination is always a fresh path, so this rename cannot clobber or nest into anything, and it does not touch the live runtime. Record `$NEW` as `remotionDir` for section 8; the previous `remotionDir` from the existing config is the rollback target.
+
+**The cutover is the atomic config write in section 8, not this move.** Until that config rename lands, the old runtime is still the live one and is completely untouched. If anything fails or is interrupted at any point before it, there is always exactly one working runtime and the config still points at it. Remove only the temporary build directory on failure.
+
+Do not adopt the older pattern of moving the active runtime aside to a backup name and then moving the new build into the vacated path. Two directory renames cannot be atomic: an interruption between them leaves no runtime at all, and a same-day collision on the backup name makes `mv` nest the runtime *inside* the existing backup, so the next run fails with `Directory not empty`.
 
 ## 7. Persistent music library
 
 Create `~/video-editor/music-library/` if absent. Copy `${CLAUDE_PLUGIN_ROOT}/templates/music-library/library-index.json` and its `README.md` there ONLY when `library-index.json` does not already exist. Never overwrite an existing index, tracks, or license files during setup or update.
 
-## 8. Atomic config write
+## 8. Atomic config write (this is the cutover)
 
 Write the config to a temporary file, validate it as JSON, then rename it to `~/.video-editor.json`. All paths absolute; no `~` and no shell command strings. Assert that `remotionBin` exists and is executable before writing.
+
+This single rename is what promotes the new runtime. Before it, the old runtime is live and untouched; after it, the new one is. There is no instant in between with no runtime, which is the guarantee the two-directory-rename pattern could not give. If the assertion fails, do not write: the old config keeps pointing at the old working runtime.
+
+Keep the previous runtime directory on disk after a successful cutover so rollback is a config rewrite rather than a rebuild. Prune older runtimes only after the new config is live, and never prune the directory the current config points at. Installs created before versioned runtimes keep a legacy `~/video-editor/remotion-finish` directory; it stops being referenced once the new config is live and can be removed after the first successful render on the new runtime.
 
 ```json
 {
@@ -97,8 +104,8 @@ Write the config to a temporary file, validate it as JSON, then rename it to `~/
   "pluginVersion": "{pluginVersion}",
   "runtimeVersion": "{pluginVersion}",
   "python": "/absolute/path/video-editor/venv/bin/python",
-  "remotionDir": "/absolute/path/video-editor/remotion-finish",
-  "remotionBin": "/absolute/path/video-editor/remotion-finish/node_modules/.bin/remotion",
+  "remotionDir": "/absolute/path/video-editor/runtime-{pluginVersion}-{stamp}",
+  "remotionBin": "/absolute/path/video-editor/runtime-{pluginVersion}-{stamp}/node_modules/.bin/remotion",
   "musicLibraryIndex": "/absolute/path/video-editor/music-library/library-index.json",
   "ffmpeg": "/absolute/path/ffmpeg",
   "ffprobe": "/absolute/path/ffprobe"

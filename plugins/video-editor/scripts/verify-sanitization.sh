@@ -110,6 +110,40 @@ sys.exit(1 if bad else 0)
     violations=$((violations + 1))
   fi
 
+  # Code-path validation: backtick-quoted explicitly-relative paths (./ or ../).
+  # Markdown link validation above only sees [text](target); a dead path written as
+  # `../remotion/` shipped in 1.0.3 because nothing checked this form. Scoped to ./ and
+  # ../ prefixes so runtime paths (`edit/final-edit.json`, `node_modules/.bin/remotion`,
+  # `~/video-editor/...`, `{project-dir}/...`) are not treated as repo references.
+  local path_report
+  path_report=$(list_files | python3 -c '
+import os, re, sys
+root = os.path.realpath(".")
+bad = 0
+path_re = re.compile(r"`(\.\.?/[^`\s]+)`")
+for rel in (l.strip() for l in sys.stdin):
+    if not rel or not os.path.isfile(rel):
+        continue
+    try:
+        text = open(rel, encoding="utf-8", errors="replace").read()
+    except OSError:
+        continue
+    for target in path_re.findall(text):
+        if "$" in target or "{" in target:
+            continue  # runtime-substituted or placeholder path
+        target_path = os.path.realpath(os.path.join(os.path.dirname(rel), target))
+        if not target_path.startswith(root):
+            print(f"BAD PATH {rel}: escapes repo root: {target}"); bad += 1; continue
+        if not os.path.exists(target_path):
+            print(f"BAD PATH {rel}: unresolved code path: {target}"); bad += 1
+sys.exit(1 if bad else 0)
+' 2>&1)
+  local path_status=$?
+  if [ $path_status -ne 0 ]; then
+    printf '%s\n' "$path_report"
+    violations=$((violations + 1))
+  fi
+
   return $violations
 }
 
@@ -118,11 +152,21 @@ if [ "${1:-}" = "--self-test" ]; then
   trap 'rm -f "$MARKER"' EXIT
   printf 'positive control: second-brain\n' > "$MARKER"
   if scan >/dev/null 2>&1; then
-    echo "SELF-TEST FAILED: scanner did not detect the positive control"
+    echo "SELF-TEST FAILED: scanner did not detect the forbidden-pattern positive control"
     exit 2
   fi
   rm -f "$MARKER"
   echo "self-test: positive control detected OK"
+
+  # Second control: a dead code path with NO forbidden pattern. Proves the code-path
+  # check fires on its own rather than riding the pattern scan.
+  printf 'see `../selftest-nonexistent-dir/` for details\n' > "$MARKER"
+  if scan >/dev/null 2>&1; then
+    echo "SELF-TEST FAILED: scanner did not detect the dead code path"
+    exit 2
+  fi
+  rm -f "$MARKER"
+  echo "self-test: dead code path detected OK"
 fi
 
 echo "scan scope: git-tracked + untracked-not-ignored files under $REPO_ROOT"
