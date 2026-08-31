@@ -71,7 +71,17 @@ node_modules/.bin/remotion still src/index.ts video-finish check.png --frame=45 
 
 Read `check.png`: captions must be visible over the color base with no crash frame. Then remove `public/jobs/setup-smoke/` and `check.png`.
 
-5. Only after PASS: move any existing `~/video-editor/remotion-finish` to `~/video-editor/remotion-finish.backup-{date}`, then move the tested build to `~/video-editor/remotion-finish` (single atomic rename). On failure, leave the old runtime untouched and remove only the temporary build directory.
+5. Only after PASS: rotate the old runtime out, then move the tested build in.
+
+```bash
+STAMP=$(date +%Y%m%d-%H%M%S)
+BACKUP=~/video-editor/remotion-finish.backup-$STAMP
+N=2; while [ -e "$BACKUP" ]; do BACKUP=~/video-editor/remotion-finish.backup-$STAMP-$N; N=$((N+1)); done
+[ -e ~/video-editor/remotion-finish ] && mv ~/video-editor/remotion-finish "$BACKUP"
+mv ~/video-editor/.runtime-build-{pluginVersion} ~/video-editor/remotion-finish
+```
+
+The backup path must be second-resolution and must not already exist. A date-only path collides on a same-day rerun, and `mv` then moves the runtime *inside* the existing backup instead of beside it: the first rerun nests silently and the next one fails with `Directory not empty`. Assert the destination is free before every move, and never move into a path that exists. On failure, leave the old runtime untouched and remove only the temporary build directory.
 
 ## 7. Persistent music library
 

@@ -1,0 +1,92 @@
+"""Contract tests: the documented helper invocations must match real CLI signatures.
+
+The 1.0.3 release shipped `video_project.py validate {project-dir}` in
+commands/video-produce.md while the subcommand takes an EDL path, so every
+documented call raised IsADirectoryError. The helper unit tests all passed,
+because nothing asserted that the docs and the parsers agree. These tests close
+that gap: they parse the invocations out of the command markdown and check each
+positional argument name against the argparse definition.
+"""
+from __future__ import annotations
+
+import re
+import unittest
+from pathlib import Path
+
+import video_project
+
+SCRIPTS = Path(__file__).resolve().parent
+COMMANDS = SCRIPTS.parents[2] / "commands"
+
+# Positional argparse dest -> the token shape the docs must use for it.
+EXPECTED_SHAPE = {
+    "project_dir": "{project-dir}",
+    "edl": "{project-dir}/edit/final-edit.json",
+}
+
+
+def documented_calls(name: str) -> list[tuple[str, str, list[str]]]:
+    """Yield (command_file, subcommand, positional_args) for video_project.py calls."""
+    out: list[tuple[str, str, list[str]]] = []
+    for md in sorted(COMMANDS.glob("*.md")):
+        for line in md.read_text(encoding="utf-8").splitlines():
+            if f"$S/{name}" not in line:
+                continue
+            tail = line.split(f"$S/{name}", 1)[1].split("#", 1)[0].strip()
+            tokens = [t for t in tail.split() if not t.startswith("-") and t != "\\"]
+            if not tokens:
+                continue
+            out.append((md.name, tokens[0], tokens[1:]))
+    return out
+
+
+class VideoProjectDocContractTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.parser = video_project.build_parser()
+        # subcommand -> ordered positional dests
+        self.positionals: dict[str, list[str]] = {}
+        for action in self.parser._actions:
+            if not hasattr(action, "choices") or not isinstance(action.choices, dict):
+                continue
+            for sub, subparser in action.choices.items():
+                self.positionals[sub] = [
+                    a.dest for a in subparser._actions
+                    if not a.option_strings and a.dest != "help"
+                ]
+
+    def test_documented_subcommands_exist(self) -> None:
+        for md, sub, _ in documented_calls("video_project.py"):
+            self.assertIn(sub, self.positionals, f"{md} documents unknown subcommand {sub!r}")
+
+    def test_documented_positional_shapes_match_parser(self) -> None:
+        calls = documented_calls("video_project.py")
+        self.assertTrue(calls, "no documented video_project.py calls found")
+        for md, sub, args in calls:
+            dests = self.positionals.get(sub, [])
+            self.assertGreaterEqual(
+                len(args), len(dests),
+                f"{md}: `{sub}` documented with {len(args)} positionals, parser needs {len(dests)} {dests}",
+            )
+            for dest, token in zip(dests, args):
+                want = EXPECTED_SHAPE.get(dest)
+                if want is None:
+                    continue
+                self.assertEqual(
+                    token, want,
+                    f"{md}: `{sub}` positional {dest!r} documented as {token!r}, expected {want!r}",
+                )
+
+    def test_edl_subcommands_never_take_a_bare_project_dir(self) -> None:
+        """The exact 1.0.3 regression: an EDL positional given a directory."""
+        for md, sub, args in documented_calls("video_project.py"):
+            if self.positionals.get(sub, [None])[:1] != ["edl"]:
+                continue
+            self.assertTrue(
+                args and args[0].endswith("final-edit.json"),
+                f"{md}: `{sub}` takes an EDL path but is documented as {args[0]!r}; "
+                "passing a directory raises IsADirectoryError",
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

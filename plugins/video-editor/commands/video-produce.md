@@ -46,10 +46,10 @@ The client reviews and redlines the STORYBOARD (reorder beats, swap takes, chang
 ## Step 4: EDL and rough cut
 
 ```bash
-$P $S/video_project.py validate {project-dir}
-$P $S/video_project.py render {project-dir}
-$P $S/video_project.py verify {project-dir}
-$P $S/video_project.py review-frames {project-dir}
+$P $S/video_project.py validate {project-dir}/edit/final-edit.json
+$P $S/video_project.py render {project-dir}/edit/final-edit.json
+$P $S/video_project.py verify {project-dir}/edit/final-edit.json
+$P $S/video_project.py review-frames {project-dir}/edit/final-edit.json
 ```
 
 Verify the rough cut before any expensive render: re-transcribe it and diff against the approved storyboard text.

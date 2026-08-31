@@ -51,7 +51,7 @@ Transcription runs locally through Whisper by default. No footage or audio is up
 
 ## Remotion license
 
-The finishing renderer uses Remotion. Remotion is free for individuals and for-profit organizations with up to 3 employees; larger for-profit companies need a company license from remotion.pro. Confirm your own eligibility before production use. This note states the requirement and is not legal advice.
+The finishing renderer uses Remotion. Remotion is free for individuals, non-profits, and for-profit organizations with up to 3 employees; larger for-profit companies need a company license from remotion.pro. The current terms are at https://github.com/remotion-dev/remotion/blob/main/LICENSE.md. Confirm your own eligibility before production use. This note states the requirement and is not legal advice.
 
 ## Updates and support
 

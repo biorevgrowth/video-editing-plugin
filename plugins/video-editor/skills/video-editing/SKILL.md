@@ -163,7 +163,7 @@ Grade the base picture before adding brand graphics so the LUT does not recolor 
 
 ### 8. Build transcript-timed Remotion graphics
 
-Read [references/remotion-graphics.md](references/remotion-graphics.md) and the relevant rules in `../remotion/`. Use Context7 when an API, package, renderer option, or version behavior is not already proven locally.
+Read [references/remotion-graphics.md](references/remotion-graphics.md) and the relevant rules in the official `remotion-best-practices` skill that `/video-editor:video-setup` installs (`npx skills add remotion-dev/skills`); the setup report records its install path. That skill is not bundled here for license reasons, so treat it as optional: if it is absent, fall back to this reference plus Context7. Use Context7 when an API, package, renderer option, or version behavior is not already proven locally.
 
 Before presenting graphics or captions, run [the Step 8 craft checks](references/craft-doctrine.md#step-8-build-graphics-and-captions).
 
