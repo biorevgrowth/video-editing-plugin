@@ -82,6 +82,28 @@ The machine-readable shape is [final-edit.schema.json](final-edit.schema.json). 
 - The expected rough-cut duration is the sum of all clip durations.
 - `audioGainDb` is optional and should make small per-clip corrections only. Perform final loudness work after assembly.
 
+## Cutaways
+
+Add an optional top-level `cutaways` array to the EDL after choosing cutaways in the storyboard. For example:
+
+```json
+{
+  "cutaways": [
+    {
+      "source": "broll/product-detail.mp4",
+      "at": 3.5,
+      "duration": 2.0,
+      "sourceStart": 1.0,
+      "fit": "cover"
+    }
+  ]
+}
+```
+
+Paths are relative to `sourceRoot`. `at` is measured in seconds on the assembled edit. `sourceStart` is measured on the cutaway clip and defaults to zero. `fit` defaults to `output.fit` and accepts the same values. Keep windows within both clips' available time and keep them from overlapping. The rough cut retains the source programme audio and duration.
+
+The renderer converts tagged BT.2020 HLG footage to Rec.709 for both the base picture and cutaways. Use the configured system FFmpeg build with `overlay` for cutaways and `lut3d` for HLG. Inspect the resulting color before applying a creative grade.
+
 ## Graphics rules
 
 - `at` and `duration` are seconds on the assembled timeline.

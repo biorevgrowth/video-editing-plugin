@@ -120,6 +120,12 @@
         "$ref": "#/$defs/scene"
       }
     },
+    "cutaways": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/cutaway"
+      }
+    },
     "graphics": {
       "type": "object",
       "additionalProperties": false,
@@ -189,6 +195,31 @@
           "type": "number",
           "minimum": -30,
           "maximum": 30
+        }
+      }
+    },
+    "cutaway": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "at", "duration"],
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/relativePath"
+        },
+        "at": {
+          "type": "number",
+          "minimum": 0
+        },
+        "duration": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "sourceStart": {
+          "type": "number",
+          "minimum": 0
+        },
+        "fit": {
+          "enum": ["contain", "cover", "stretch"]
         }
       }
     },

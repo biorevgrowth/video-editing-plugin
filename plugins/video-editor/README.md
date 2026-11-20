@@ -2,6 +2,14 @@
 
 Transcript-first video editing driven by Claude Code. Claude transcribes your footage locally, proposes a storyboard you approve before anything is cut, then executes the edit: FFmpeg picture cuts, a graded look you pick, kinetic captions and finishing graphics rendered with Remotion, and measured delivery QA. Everything renders on your machine; your footage never leaves it by default.
 
+## New in 1.1.0
+
+- Add storyboard-led b-roll cutaways and convert HLG footage to Rec.709.
+- Size finishing graphics to the output, keep captions visible during emphasis, and add an optional logo intro over the opening picture.
+- Support FFmpeg 9 filter listings and a custom FFmpeg command in verification.
+- Configure an existing licensed music library, trim leading silence from the music bed, and use the same client word list for final speech QA.
+- Include Pillow in setup for the caption PNG fallback.
+
 ## Private GitHub access
 
 You must already be a read collaborator on this repository. Before opening Claude Code, verify in a terminal:

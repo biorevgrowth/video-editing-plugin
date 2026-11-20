@@ -94,6 +94,8 @@ python3 ${CLAUDE_PLUGIN_ROOT}/skills/video-editing/scripts/transcribe.py \
 
 It decodes audio itself (system ffmpeg, or `--compositor` pointing at a Remotion compositor dir), so Whisper needs no PATH ffmpeg, and it writes both raw and normalized outputs per the contract.
 
+If the brief or client profile provides a local word list, pass `--word-list PATH` when transcribing the source, rough cut, and finished file. Use one brand or product term per line with the highest-priority terms first. The prompt keeps the first complete terms that fit within 700 characters and skips blank lines and comments starting with `#`. Compare the finished-file transcript with the approved speech.
+
 Read [references/transcript-contract.md](references/transcript-contract.md). Preserve the provider's confidence and raw output. Correct names in display text without shifting timestamps.
 
 ### 4. Select takes by scene
@@ -121,6 +123,8 @@ python3 ${CLAUDE_PLUGIN_ROOT}/skills/video-editing/scripts/storyboard.py /path/t
 
 The owner redlines the storyboard, not a render. The EDL implements the approved storyboard, scene ids tracing 1:1.
 
+For each beat, decide whether to show the speaker or a cutaway. Use a cutaway only when it shows exactly what the speaker is naming at that instant. Hold it for at least 1.5 seconds. Keep the source's own shot of the thing being described. Leave out atmospheric clips and anything that could mislead the viewer about the spoken claim. There is no quota. Keep track of unused clips and their reasons for the handoff.
+
 ### 5. Author and validate the EDL
 
 For music-driven edits (cuts on the beat, music replacement, beat-flashed b-roll), read [references/beat-locked-recuts.md](references/beat-locked-recuts.md) BEFORE placing cut points: anchor to `scripts/boom_map.py` loudness attacks (never spectral novelty or a BPM grid), land every visible cut 0-30ms before the attack, and verify the delivered render with `scripts/verify_beat_sync.py` after every rebuild.
@@ -137,6 +141,8 @@ python3 ${CLAUDE_PLUGIN_ROOT}/skills/video-editing/scripts/video_project.py vali
 Validation must pass before rendering. It checks paths, IDs, required rationale, time ranges, source duration, output settings, and cue bounds.
 
 ### 6. Render and verify the rough cut
+
+Stage approved cutaway clips under `source/` and add them to the EDL's optional [`cutaways` array](references/edl-contract.md#cutaways). The renderer replaces picture during those windows and keeps the assembled audio. It converts tagged HLG footage to Rec.709 before grading and graphics.
 
 ```bash
 python3 ${CLAUDE_PLUGIN_ROOT}/skills/video-editing/scripts/video_project.py render \
@@ -187,7 +193,9 @@ python3 ${CLAUDE_PLUGIN_ROOT}/skills/video-editing/scripts/captions_pages.py \
   work/transcripts/normalized/<stem>.json pages.json
 ```
 
-A ready finishing composition exists in the Remotion runtime installed by `/video-editor:video-setup` (the `remotionDir` recorded in `~/.video-editor.json`; composition id `video-finish`): base video + word-highlight captions + emphasis headlines (chip/editorial/impact) + optional lower-third/end card + progress bar, all props-driven. The emphasis headline replaces the caption during its window — never render both. `captions_pages.py --render-png` is the PIL/ffmpeg-overlay fallback when Remotion is unavailable.
+A ready finishing composition exists in the Remotion runtime installed by `/video-editor:video-setup` (the `remotionDir` recorded in `~/.video-editor.json`; composition id `video-finish`). It renders word-highlight captions, emphasis headlines (chip, editorial, or impact), optional lower-third and intro or end cards, and a progress bar over the base video. Set the output dimensions in the props so graphics size automatically. Keep captions readable through emphasis windows by placing the headline and captions in separate screen areas. `captions_pages.py --render-png` is the Pillow and FFmpeg overlay fallback when Remotion is unavailable.
+
+Leave the intro card off unless the brief or client profile requests one. Set `introCard.logo` to the client's staged logo path and optionally set `introCard.seconds` (default 1.2 seconds, maximum 1.5). It starts over the opening picture and carries the programme audio through.
 
 ### 9. Render in quality tiers
 
@@ -213,6 +221,7 @@ Read [references/review-checklist.md](references/review-checklist.md). Produce:
 - chosen grade or LUT reference
 - Remotion source and input props
 - asset manifest with client, purpose, placement, dimensions, FPS, duration, codec, and provenance
+- each unused b-roll clip and the reason it was left out
 
 Report the full output paths and any unresolved editorial judgment. Never describe a render as verified unless the checks actually ran.
 

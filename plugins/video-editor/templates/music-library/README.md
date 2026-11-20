@@ -28,7 +28,7 @@ Each entry in `tracks`:
 }
 ```
 
-The example above is a placeholder, not a real track. `file` and `license_file` are relative to the `music-library/` folder. Keep the license document next to the audio it covers.
+The example above is a placeholder. Resolve `file` and `license_file` relative to the selected index's directory. Keep the license document with the audio it covers.
 
 Each entry in `sfx` follows the same idea with `format`, an optional `structure` note, and optional `trimmed` variants (`file` + `use`).
 

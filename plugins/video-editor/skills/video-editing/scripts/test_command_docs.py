@@ -9,14 +9,17 @@ positional argument name against the argparse definition.
 """
 from __future__ import annotations
 
+import json
 import re
 import unittest
+from importlib.util import find_spec
 from pathlib import Path
 
 import video_project
 
 SCRIPTS = Path(__file__).resolve().parent
 COMMANDS = SCRIPTS.parents[2] / "commands"
+REFERENCES = SCRIPTS.parent / "references"
 
 # Positional argparse dest -> the token shape the docs must use for it.
 EXPECTED_SHAPE = {
@@ -86,6 +89,22 @@ class VideoProjectDocContractTests(unittest.TestCase):
                 f"{md}: `{sub}` takes an EDL path but is documented as {args[0]!r}; "
                 "passing a directory raises IsADirectoryError",
             )
+
+
+@unittest.skipUnless(find_spec("jsonschema"), "jsonschema not importable")
+class EditSchemaDocTests(unittest.TestCase):
+    def test_edit_and_cutaway_examples_match_schema(self) -> None:
+        from jsonschema import Draft202012Validator
+
+        contract = (REFERENCES / "edl-contract.md").read_text(encoding="utf-8")
+        edit, cutaways = [
+            json.loads(example)
+            for example in re.findall(r"```json\s+(.*?)```", contract, flags=re.DOTALL)
+        ]
+        schema = json.loads((REFERENCES / "final-edit.schema.json").read_text(encoding="utf-8"))
+        validator = Draft202012Validator(schema)
+        validator.validate(edit)
+        validator.validate({**edit, **cutaways})
 
 
 if __name__ == "__main__":

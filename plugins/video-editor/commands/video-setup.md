@@ -23,7 +23,7 @@ python3 -m venv ~/video-editor/venv
 ~/video-editor/venv/bin/python -m pip install -r "${CLAUDE_PLUGIN_ROOT}/requirements.txt"
 ```
 
-Never use `pip install --user` and never configure ambient Python for production commands. The venv's absolute python path becomes the config's `python` value.
+Never use `pip install --user` and never configure ambient Python for production commands. The venv's absolute python path becomes the config's `python` value. Check the caption PNG fallback dependency with `~/video-editor/venv/bin/python -c 'from PIL import Image, ImageDraw, ImageFont'`.
 
 ## 3. Whisper model and known-speech verification
 
@@ -90,6 +90,8 @@ Do not adopt the older pattern of moving the active runtime aside to a backup na
 
 Create `~/video-editor/music-library/` if absent. Copy `${CLAUDE_PLUGIN_ROOT}/templates/music-library/library-index.json` and its `README.md` there ONLY when `library-index.json` does not already exist. Never overwrite an existing index, tracks, or license files during setup or update.
 
+If the user supplies an existing client library, use its absolute index path as `musicLibraryIndex`. Otherwise preserve the configured path on updates or use the default path on a fresh setup. If the selected index has no tracks, report that no music is available from it yet. Give the user its path and point to the [music library field guide](../templates/music-library/README.md) for registering licensed tracks. For a single project, the user can supply a different index to `video-produce`.
+
 ## 8. Atomic config write (this is the cutover)
 
 Write the config to a temporary file, validate it as JSON, then rename it to `~/.video-editor.json`. All paths absolute; no `~` and no shell command strings. Assert that `remotionBin` exists and is executable before writing.
@@ -106,7 +108,7 @@ Keep the previous runtime directory on disk after a successful cutover so rollba
   "python": "/absolute/path/video-editor/venv/bin/python",
   "remotionDir": "/absolute/path/video-editor/runtime-{pluginVersion}-{stamp}",
   "remotionBin": "/absolute/path/video-editor/runtime-{pluginVersion}-{stamp}/node_modules/.bin/remotion",
-  "musicLibraryIndex": "/absolute/path/video-editor/music-library/library-index.json",
+  "musicLibraryIndex": "{absolute path to the selected music-library index}",
   "ffmpeg": "/absolute/path/ffmpeg",
   "ffprobe": "/absolute/path/ffprobe"
 }

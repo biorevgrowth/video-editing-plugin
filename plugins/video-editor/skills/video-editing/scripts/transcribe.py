@@ -7,7 +7,7 @@ DYLD_LIBRARY_PATH pointed at themselves.
 
 Usage:
   python3 transcribe.py SOURCE_MEDIA PROJECT_DIR [--model medium] \
-      [--language en] [--compositor /path/to/@remotion/compositor-*]
+      [--language en] [--word-list PATH] [--compositor /path/to/@remotion/compositor-*]
 
 Writes, per the transcript contract (references/transcript-contract.md):
   PROJECT_DIR/work/transcripts/raw/<stem>.whisper.json    (unmodified provider output)
@@ -103,15 +103,36 @@ def normalize(result: dict, source_name: str, duration: float,
     }
 
 
+def word_list_prompt(path: Path) -> str | None:
+    """Keep the first terms within a short Whisper prompt."""
+    terms = []
+    characters = 0
+    for line in path.read_text(encoding="utf-8").splitlines():
+        term = line.strip()
+        if not term or term.startswith("#"):
+            continue
+        characters += len(term) + (2 if terms else 1)
+        if characters > 700:
+            break
+        terms.append(term)
+    return ", ".join(terms) + "." if terms else None
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("source")
     ap.add_argument("project_dir")
     ap.add_argument("--model", default="medium")
     ap.add_argument("--language", default="en")
+    ap.add_argument("--word-list", type=Path,
+                    help="Local file with one brand or product term per line")
     ap.add_argument("--compositor", default=None,
                     help="Remotion compositor dir with bundled ffmpeg (fallback)")
     args = ap.parse_args(argv)
+    try:
+        prompt = word_list_prompt(args.word_list.expanduser()) if args.word_list else None
+    except (OSError, UnicodeError) as exc:
+        ap.error(f"cannot read --word-list: {exc}")
 
     source = Path(args.source).expanduser().resolve()
     project = Path(args.project_dir).expanduser().resolve()
@@ -132,7 +153,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"model {args.model} loaded, transcribing...", flush=True)
     result = model.transcribe(
         audio, language=args.language, word_timestamps=True, fp16=False,
-        condition_on_previous_text=False,
+        condition_on_previous_text=False, initial_prompt=prompt,
+        carry_initial_prompt=bool(prompt),
     )
 
     stem = source.stem
