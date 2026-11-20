@@ -84,7 +84,7 @@ The machine-readable shape is [final-edit.schema.json](final-edit.schema.json). 
 
 ## Cutaways
 
-Add an optional top-level `cutaways` array to the EDL after choosing cutaways in the storyboard. For example:
+Add an optional top-level `cutaways` array to the EDL after choosing cutaways in the storyboard. This example places a two-second cutaway at 3.5 seconds into the edit.
 
 ```json
 {
@@ -100,7 +100,7 @@ Add an optional top-level `cutaways` array to the EDL after choosing cutaways in
 }
 ```
 
-Paths are relative to `sourceRoot`. `at` is measured in seconds on the assembled edit. `sourceStart` is measured on the cutaway clip and defaults to zero. `fit` defaults to `output.fit` and accepts the same values. Keep windows within both clips' available time and keep them from overlapping. The rough cut retains the source programme audio and duration.
+Paths are relative to `sourceRoot`. `at` is measured in seconds on the assembled edit. `sourceStart` is measured on the cutaway clip and defaults to zero. `fit` defaults to `output.fit` and accepts the same values. Keep each window within the assembled edit and its source clip, with no overlaps. The rough cut retains the source programme audio and duration.
 
 The renderer converts tagged BT.2020 HLG footage to Rec.709 for both the base picture and cutaways. Use the configured system FFmpeg build with `overlay` for cutaways and `lut3d` for HLG. Inspect the resulting color before applying a creative grade.
 

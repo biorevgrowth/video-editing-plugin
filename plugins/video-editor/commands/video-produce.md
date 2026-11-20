@@ -93,7 +93,7 @@ Read the library index at the configured `musicLibraryIndex` (a project-local in
 
 If the index is empty, report its path and explain how to register licensed tracks using the [music library field guide](../templates/music-library/README.md) or use a client-supplied index. Proceed without a bed when there is no licensed selection.
 
-Before fitting or looping the selected music bed, trim its leading silence into a local working copy. Apply this to the bed alone so the dialogue and picture stay in sync:
+Before fitting or looping the selected music bed, trim its leading silence into a local working copy. The command trims only the bed, preserving dialogue and picture sync.
 
 ```bash
 {ffmpeg} -i "{approved-bed}" -vn \
@@ -107,7 +107,7 @@ SFX sweetening: analyze the waveform (silencedetect plus per-second RMS) before 
 
 ## Step 8: Deliver
 
-Mux audio (two-pass loudnorm to -14 LUFS; set TP -1.5 before the codec to absorb AAC overshoot, verify measured true peak at or below -1.0), `-c:v copy` from the Remotion render. Check dimensions, constant frame rate, duration, and loudness. Re-transcribe the finished file with the same client word list (if supplied) and compare it with the approved storyboard. Write the asset manifest (provenance chain, licenses, blockers) in `renders/reports/`. Report file paths, unresolved judgment calls, and each unused b-roll clip with its reason.
+Mux audio with two-pass loudnorm to -14 LUFS and copy the video from Remotion with `-c:v copy`. Set true peak to -1.5 dBTP before AAC encoding and verify that it measures at or below -1.0 dBTP after encoding. Check dimensions, constant frame rate, duration, and loudness. Re-transcribe the finished file with the same client word list (if supplied) and compare it with the approved storyboard. Write the asset manifest (provenance chain, licenses, blockers) in `renders/reports/`. Report file paths, unresolved judgment calls, and each unused b-roll clip with its reason.
 
 Cleanup: after verified delivery, remove only the explicit `{remotionDir}/public/jobs/{project-id}/` staging directory. On failure, report its exact path and clean it before a retry. Never recursively delete `public/` or `~/video-editor/`.
 

@@ -193,7 +193,7 @@ python3 ${CLAUDE_PLUGIN_ROOT}/skills/video-editing/scripts/captions_pages.py \
   work/transcripts/normalized/<stem>.json pages.json
 ```
 
-A ready finishing composition exists in the Remotion runtime installed by `/video-editor:video-setup` (the `remotionDir` recorded in `~/.video-editor.json`; composition id `video-finish`). It renders word-highlight captions, emphasis headlines (chip, editorial, or impact), optional lower-third and intro or end cards, and a progress bar over the base video. Set the output dimensions in the props so graphics size automatically. Keep captions readable through emphasis windows by placing the headline and captions in separate screen areas. `captions_pages.py --render-png` is the Pillow and FFmpeg overlay fallback when Remotion is unavailable.
+The Remotion runtime installed by `/video-editor:video-setup` provides the `video-finish` composition. Find the runtime under `remotionDir` in `~/.video-editor.json`. The composition renders word-highlight captions, emphasis headlines (chip, editorial, or impact), optional lower-third and intro or end cards, and a progress bar over the base video. Set the output dimensions in the props so graphics size automatically. Keep captions readable through emphasis windows by placing the headline and captions in separate screen areas. `captions_pages.py --render-png` is the Pillow and FFmpeg overlay fallback when Remotion is unavailable.
 
 Leave the intro card off unless the brief or client profile requests one. Set `introCard.logo` to the client's staged logo path and optionally set `introCard.seconds` (default 1.2 seconds, maximum 1.5). It starts over the opening picture and carries the programme audio through.
 
