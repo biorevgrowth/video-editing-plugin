@@ -52,6 +52,7 @@ export const RemotionRoot: React.FC = () => {
           emphasis: [{ text: "FINISHING KIT", at: 3, duration: 2 }],
           emphasisStyle: "chip" as const,
           lowerThird: null,
+          introCard: null,
           endCard: null,
           progressBar: true,
         }}

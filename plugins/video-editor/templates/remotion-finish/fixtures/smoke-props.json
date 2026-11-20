@@ -30,6 +30,7 @@
   "emphasis": [{ "text": "SMOKE PASS", "at": 3, "duration": 2 }],
   "emphasisStyle": "chip",
   "lowerThird": null,
+  "introCard": null,
   "endCard": null,
   "progressBar": true
 }

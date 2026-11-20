@@ -1,6 +1,7 @@
 import React from "react";
 import {
   AbsoluteFill,
+  Img,
   Sequence,
   OffthreadVideo,
   staticFile,
@@ -14,6 +15,14 @@ import { loadFont } from "@remotion/google-fonts/Inter";
 import { loadFont as loadAnton } from "@remotion/google-fonts/Anton";
 import { loadFont as loadFraunces } from "@remotion/google-fonts/Fraunces";
 import type { CalculateMetadataFunction } from "remotion";
+import {
+  EMPHASIS_RAISED_BOTTOM,
+  cueFrames,
+  emphasisSharesCaptionFrames,
+  finishDurationInFrames,
+  introDurationInFrames,
+  overlayCanvasSize,
+} from "../finish-math";
 
 const { fontFamily } = loadFont();
 const { fontFamily: antonFamily } = loadAnton();
@@ -68,6 +77,15 @@ export const videoFinishSchema = z.object({
       outAt: z.number(),
     })
     .nullable(),
+  // Optional brand open: a staged logo overlaid on the first frames of the
+  // picture. Omit the key or pass null when there is no real logo asset.
+  introCard: z
+    .object({
+      logo: z.string(),
+      seconds: z.number().optional(),
+    })
+    .nullable()
+    .optional(),
   endCard: z
     .object({
       logo: z.string(),
@@ -85,8 +103,11 @@ export const calculateVideoFinishMetadata: CalculateMetadataFunction<
 > = ({ props }) => {
   const endSeconds = props.endCard ? props.endCard.seconds : 0;
   return {
-    durationInFrames: Math.ceil(
-      (props.baseDurationSeconds + endSeconds) * props.fps
+    // The intro card is an overlay on existing frames, so it is absent here.
+    durationInFrames: finishDurationInFrames(
+      props.baseDurationSeconds,
+      endSeconds,
+      props.fps
     ),
     width: props.width,
     height: props.height,
@@ -154,7 +175,10 @@ const EmphasisPop: React.FC<{
   brand: VideoFinishProps["brand"];
   timing: VideoFinishProps["timing"];
   variant: VideoFinishProps["emphasisStyle"];
-}> = ({ text, durationInFrames, brand, timing, variant }) => {
+  // True when a caption page is on screen during this beat: the headline sits
+  // in a higher band so both stay readable.
+  raised: boolean;
+}> = ({ text, durationInFrames, brand, timing, variant, raised }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const enter = spring({
@@ -175,7 +199,7 @@ const EmphasisPop: React.FC<{
       <AbsoluteFill style={{ justifyContent: "flex-end", alignItems: "center" }}>
         <div
           style={{
-            marginBottom: 168,
+            marginBottom: raised ? EMPHASIS_RAISED_BOTTOM : 168,
             opacity: Math.min(enter, fadeOut),
             transform: `translateY(${(1 - enter) * 26}px)`,
             display: "flex",
@@ -223,7 +247,7 @@ const EmphasisPop: React.FC<{
       <AbsoluteFill style={{ justifyContent: "flex-end", alignItems: "center" }}>
         <div
           style={{
-            marginBottom: 160,
+            marginBottom: raised ? EMPHASIS_RAISED_BOTTOM : 160,
             opacity: Math.min(enter, fadeOut),
             transform: `translateY(${(1 - enter) * 20}px)`,
             textAlign: "center",
@@ -264,7 +288,7 @@ const EmphasisPop: React.FC<{
     <AbsoluteFill style={{ justifyContent: "flex-end", alignItems: "center" }}>
       <div
         style={{
-          marginBottom: 166,
+          marginBottom: raised ? EMPHASIS_RAISED_BOTTOM : 166,
           overflow: "hidden",
           paddingBottom: 6,
           opacity: fadeOut,
@@ -358,6 +382,39 @@ const LowerThird: React.FC<{
   );
 };
 
+// ---------- Intro card (overlay on the opening frames, never a pre-roll) ----------
+
+// Stationary by design: full opacity from frame zero, no animation timing, so
+// a one-frame intro still shows and a still render cannot catch it mid-fade.
+// <Img> makes the renderer wait for the logo to decode before capturing.
+const IntroCard: React.FC<{
+  card: NonNullable<NonNullable<VideoFinishProps["introCard"]>>;
+  brand: VideoFinishProps["brand"];
+}> = ({ card, brand }) => {
+  return (
+    <AbsoluteFill style={{ alignItems: "center" }}>
+      {/* Top-strip scrim only: the picture keeps playing underneath and the
+          caption band stays untouched, so the film never opens on black. */}
+      <AbsoluteFill
+        style={{
+          height: 340,
+          background: `linear-gradient(to bottom, ${brand.background}bb, ${brand.background}00)`,
+        }}
+      />
+      <Img
+        src={staticFile(card.logo)}
+        style={{
+          marginTop: 44,
+          maxWidth: 300,
+          maxHeight: 88,
+          objectFit: "contain",
+          filter: "drop-shadow(0 4px 14px rgba(0,0,0,0.55))",
+        }}
+      />
+    </AbsoluteFill>
+  );
+};
+
 // ---------- End card ----------
 
 const EndCard: React.FC<{
@@ -414,8 +471,13 @@ const EndCard: React.FC<{
 // ---------- Main ----------
 
 export const VideoFinish: React.FC<VideoFinishProps> = (props) => {
-  const { fps } = useVideoConfig();
+  const { fps, width, height } = useVideoConfig();
   const baseFrames = Math.round(props.baseDurationSeconds * fps);
+  const introFrames = introDurationInFrames(props.introCard, fps, baseFrames);
+  // Every overlay is authored in 576x1024 design px and drawn into one canvas
+  // that is scaled to the output frame, so 1080x1920 is the same design at
+  // 1.875x. The base video stays full size behind it.
+  const canvas = overlayCanvasSize(width, height);
 
   return (
     <AbsoluteFill style={{ backgroundColor: props.brand.background }}>
@@ -427,74 +489,95 @@ export const VideoFinish: React.FC<VideoFinishProps> = (props) => {
         />
       </Sequence>
 
-      {props.pages.map((page, i) => {
-        // The emphasis headline replaces the caption at its beat — never both.
-        const clash = props.emphasis.some(
-          (e) => page.start < e.at + e.duration && page.end > e.at
-        );
-        if (clash) {
-          return null;
-        }
-        const from = Math.round(page.start * fps);
-        const dur = Math.max(Math.round((page.end - page.start) * fps), 1);
-        return (
-          <Sequence key={`cap-${i}`} from={from} durationInFrames={dur}>
-            <CaptionPage page={page} brand={props.brand} timing={props.timing} />
+      <AbsoluteFill
+        style={{
+          width: canvas.width,
+          height: canvas.height,
+          transform: `scale(${canvas.scale})`,
+          transformOrigin: "top left",
+        }}
+      >
+        {props.introCard && introFrames > 0 ? (
+          <Sequence from={0} durationInFrames={introFrames}>
+            <IntroCard card={props.introCard} brand={props.brand} />
           </Sequence>
-        );
-      })}
+        ) : null}
 
-      {props.emphasis.map((e, i) => {
-        const from = Math.round(e.at * fps);
-        const dur = Math.round(e.duration * fps);
-        return (
-          <Sequence key={`emp-${i}`} from={from} durationInFrames={dur}>
-            <EmphasisPop
-              text={e.text}
-              durationInFrames={dur}
-              brand={props.brand}
-              timing={props.timing}
-              variant={props.emphasisStyle}
-            />
-          </Sequence>
-        );
-      })}
+        {props.pages.map((page, i) => {
+          // Every caption page renders. When an emphasis headline shares the
+          // beat, the headline moves up instead of the page being dropped.
+          const win = cueFrames(page.start, page.end - page.start, fps);
+          return (
+            <Sequence
+              key={`cap-${i}`}
+              from={win.from}
+              durationInFrames={win.durationInFrames}
+            >
+              <CaptionPage
+                page={page}
+                brand={props.brand}
+                timing={props.timing}
+              />
+            </Sequence>
+          );
+        })}
 
-      {props.lowerThird ? (
-        <Sequence
-          from={Math.round(props.lowerThird.inAt * fps)}
-          durationInFrames={Math.round(
-            (props.lowerThird.outAt - props.lowerThird.inAt) * fps
-          )}
-        >
-          <LowerThird
-            lt={props.lowerThird}
+        {props.emphasis.map((e, i) => {
+          const win = cueFrames(e.at, e.duration, fps);
+          return (
+            <Sequence
+              key={`emp-${i}`}
+              from={win.from}
+              durationInFrames={win.durationInFrames}
+            >
+              <EmphasisPop
+                text={e.text}
+                durationInFrames={win.durationInFrames}
+                brand={props.brand}
+                timing={props.timing}
+                variant={props.emphasisStyle}
+                raised={emphasisSharesCaptionFrames(props.pages, e, fps)}
+              />
+            </Sequence>
+          );
+        })}
+
+        {props.lowerThird ? (
+          <Sequence
+            from={Math.round(props.lowerThird.inAt * fps)}
             durationInFrames={Math.round(
               (props.lowerThird.outAt - props.lowerThird.inAt) * fps
             )}
-            brand={props.brand}
-            timing={props.timing}
-          />
-        </Sequence>
-      ) : null}
+          >
+            <LowerThird
+              lt={props.lowerThird}
+              durationInFrames={Math.round(
+                (props.lowerThird.outAt - props.lowerThird.inAt) * fps
+              )}
+              brand={props.brand}
+              timing={props.timing}
+            />
+          </Sequence>
+        ) : null}
 
-      {props.progressBar ? (
-        <Sequence durationInFrames={baseFrames}>
-          <ProgressBar
-            baseDurationSeconds={props.baseDurationSeconds}
-            brand={props.brand}
-          />
-        </Sequence>
-      ) : null}
+        {props.progressBar ? (
+          <Sequence durationInFrames={baseFrames}>
+            <ProgressBar
+              baseDurationSeconds={props.baseDurationSeconds}
+              brand={props.brand}
+            />
+          </Sequence>
+        ) : null}
 
-      {props.endCard ? (
-        <Sequence
-          from={baseFrames}
-          durationInFrames={Math.ceil(props.endCard.seconds * fps)}
-        >
-          <EndCard card={props.endCard} brand={props.brand} />
-        </Sequence>
-      ) : null}
+        {props.endCard ? (
+          <Sequence
+            from={baseFrames}
+            durationInFrames={Math.ceil(props.endCard.seconds * fps)}
+          >
+            <EndCard card={props.endCard} brand={props.brand} />
+          </Sequence>
+        ) : null}
+      </AbsoluteFill>
     </AbsoluteFill>
   );
 };
@@ -504,7 +587,7 @@ const ProgressBar: React.FC<{
   brand: VideoFinishProps["brand"];
 }> = ({ baseDurationSeconds, brand }) => {
   const frame = useCurrentFrame();
-  const { fps, width } = useVideoConfig();
+  const { fps } = useVideoConfig();
   const progress = Math.min(frame / fps / baseDurationSeconds, 1);
   return (
     <div
@@ -513,7 +596,7 @@ const ProgressBar: React.FC<{
         top: 0,
         left: 0,
         height: 5,
-        width: width * progress,
+        width: `${progress * 100}%`,
         backgroundColor: brand.accent,
         opacity: 0.9,
       }}
