@@ -6,7 +6,9 @@
   "type": "commonjs",
   "scripts": {
     "studio": "remotion studio src/index.ts",
-    "render": "remotion render"
+    "render": "remotion render",
+    "test": "tsx --test tests/finish-math.test.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@remotion/bundler": "4.0.438",

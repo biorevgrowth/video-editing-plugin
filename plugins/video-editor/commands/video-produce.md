@@ -33,6 +33,8 @@ $P $S/transcribe.py {source} {project-dir} --model medium
 
 Integrity gates (non-negotiable): re-transcribe the assembled cut later and diff against intent; audio-stream MD5 versus source for picture-only edits; treat approximation outputs (histogram maps, mid-range scene scores) as unconfirmed until frame-checked. Flag domain-suspect transcript words for the client regardless of confidence.
 
+Use the client word list from the brief or profile, if supplied, by adding `--word-list PATH` to each source, rough-cut, and finished-file transcription. Keep it local and put the most important names first.
+
 ## Step 3: Storyboard (CLIENT REVIEW GATE, before any EDL)
 
 After transcribing and shot-mapping all sources, author the take-selection plan as a storyboard (see the skill's `references/storyboard-contract.md`): one beat per narrative moment with intent, VO text plus transcript anchor, picture plus timestamp, overlay plan, and every rejected take with a written reason.
@@ -41,9 +43,13 @@ After transcribing and shot-mapping all sources, author the take-selection plan 
 $P $S/storyboard.py {project-dir}   # renders storyboard.md plus a frame per beat
 ```
 
-The client reviews and redlines the STORYBOARD (reorder beats, swap takes, change overlays). This is the cheapest point to change anything. No EDL exists before this gate. Only after approval, author `edit/final-edit.json` with scene ids tracing 1:1 to approved beats. Plan changes mid-edit go storyboard-first.
+The client reviews and redlines the STORYBOARD (reorder beats, swap takes, change overlays). Apply the skill's b-roll rules here when choosing speaker shots and cutaways. This is the cheapest point to change anything. No EDL exists before this gate. Only after approval, author `edit/final-edit.json` with scene ids tracing 1:1 to approved beats. Plan changes mid-edit go storyboard-first.
 
 ## Step 4: EDL and rough cut
+
+Stage the chosen b-roll under `source/` and add the cutaway timings to the EDL's optional `cutaways` array using the [EDL contract](../skills/video-editing/references/edl-contract.md#cutaways). `render` applies the picture replacements and converts tagged HLG footage before the grade.
+
+Use the configured `ffprobe` with `--ffprobe-cmd` for each command below. Pass the configured `ffmpeg` with `--ffmpeg-cmd` to `render`, `verify`, and `review-frames`.
 
 ```bash
 $P $S/video_project.py validate {project-dir}/edit/final-edit.json
@@ -52,7 +58,7 @@ $P $S/video_project.py verify {project-dir}/edit/final-edit.json
 $P $S/video_project.py review-frames {project-dir}/edit/final-edit.json
 ```
 
-Verify the rough cut before any expensive render: re-transcribe it and diff against the approved storyboard text.
+Re-transcribe the verified rough cut, compare it with the approved storyboard text, and use the assembled picture for finishing.
 
 ## Step 5: Grade (CLIENT REVIEW GATE)
 
@@ -64,7 +70,7 @@ Probe the color profile first (never guess log versus Rec.709). Render 3 labeled
 $P $S/captions_pages.py {normalized-transcript}.json pages.json
 ```
 
-Build the finishing props: pages, brand tokens (`accent`, `text`, `textSoft`, `background`), emphasis cues on word onsets, `lowerThird` (confirmed name only), `endCard` (real logo asset only).
+Build the finishing props with output width, height and fps, pages, brand tokens (`accent`, `text`, `textSoft`, `background`), emphasis cues on word onsets, `lowerThird` (confirmed name only), and `endCard` (real logo asset only). When the brief or profile requests an intro, set `introCard` to `{ "logo": "jobs/{project-id}/logo.png", "seconds": 1.2 }` using the staged real logo. The intro overlays the opening picture for at most 1.5 seconds and retains the programme audio. Omit the prop for other edits.
 
 Staging contract (the `video-finish` composition resolves media with `staticFile()`):
 
@@ -79,17 +85,29 @@ cd {remotionDir}
 {remotionBin} render src/index.ts video-finish out/{project-id}.mp4 --codec=h264 --crf=18 --props={props.json}
 ```
 
-Rules: an emphasis headline REPLACES the caption at its beat, never both; emphasis style (chip, editorial, impact) is a CLIENT REVIEW GATE, render the comparison stills; the grade applies before overlays so type stays clean; captions use the corrected transcript.
+Render comparison stills for the existing emphasis-style review and confirm captions remain visible during headlines. Apply the grade before overlays and build captions from the corrected transcript.
 
 ## Step 7: Music and SFX (CLIENT REVIEW GATE on the pick)
 
 Read the library index at the configured `musicLibraryIndex` (a project-local index may override it only when the user explicitly supplies one). Filter by category, BPM, and length. Respect the index's `scope`: never use music whose license scope does not cover this project. Respect `platform_limits`. Suggest 2 or 3 candidates; the client picks.
 
+If the index is empty, report its path and explain how to register licensed tracks using the [music library field guide](../templates/music-library/README.md) or use a client-supplied index. Proceed without a bed when there is no licensed selection.
+
+Before fitting or looping the selected music bed, trim its leading silence into a local working copy. The command trims only the bed, preserving dialogue and picture sync.
+
+```bash
+{ffmpeg} -i "{approved-bed}" -vn \
+  -af "silenceremove=start_periods=1:start_threshold=-45dB:detection=peak" \
+  -c:a pcm_s16le "{new-trimmed-bed.wav}"
+```
+
+Use the trimmed copy in the mix.
+
 SFX sweetening: analyze the waveform (silencedetect plus per-second RMS) before cutting; trims peak at -6 dBFS. When downloading from third-party accounts, fetch 2 or 3 files per burst, never bulk.
 
 ## Step 8: Deliver
 
-Mux audio (two-pass loudnorm to -14 LUFS; set TP -1.5 before the codec to absorb AAC overshoot, verify measured true peak at or below -1.0), `-c:v copy` from the Remotion render. QA is measured, never asserted: dimensions, constant frame rate, duration, loudness, re-transcription match against the approved storyboard. Write the asset manifest (provenance chain, licenses, blockers) in `renders/reports/`. Report file paths and unresolved judgment calls.
+Mux audio with two-pass loudnorm to -14 LUFS and copy the video from Remotion with `-c:v copy`. Set true peak to -1.5 dBTP before AAC encoding and verify that it measures at or below -1.0 dBTP after encoding. Check dimensions, constant frame rate, duration, and loudness. Re-transcribe the finished file with the same client word list (if supplied) and compare it with the approved storyboard. Write the asset manifest (provenance chain, licenses, blockers) in `renders/reports/`. Report file paths, unresolved judgment calls, and each unused b-roll clip with its reason.
 
 Cleanup: after verified delivery, remove only the explicit `{remotionDir}/public/jobs/{project-id}/` staging directory. On failure, report its exact path and clean it before a retry. Never recursively delete `public/` or `~/video-editor/`.
 

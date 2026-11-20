@@ -1,7 +1,11 @@
 """Tests for captions_pages.build_pages and transcribe.normalize."""
 from __future__ import annotations
 
+import json
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 import captions_pages
 import transcribe
@@ -84,6 +88,24 @@ class NormalizeTests(unittest.TestCase):
         ws = out["words"]
         for a, b in zip(ws, ws[1:]):
             self.assertLessEqual(a["end"], b["start"])
+
+
+@unittest.skipUnless(sys.platform == "darwin", "PNG fallback uses the macOS system font")
+class PngFallbackTests(unittest.TestCase):
+    def test_writes_transparent_caption_with_timing(self) -> None:
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as root:
+            out = Path(root)
+            pages = captions_pages.build_pages([w("Caption", 0.25, 0.75)], 3, 18, 0.45, 0.12)
+            captions_pages.render_png(pages, out, 576, 1024)
+            manifest = json.loads((out / "_captions-manifest.json").read_text())
+            self.assertEqual(manifest, [{
+                "file": "cap000.png", "text": "Caption", "start": 0.25, "end": 0.87,
+            }])
+            with Image.open(out / "cap000.png") as image:
+                self.assertEqual(image.size, (576, 1024))
+                self.assertEqual(image.getchannel("A").getextrema(), (0, 255))
 
 
 if __name__ == "__main__":
