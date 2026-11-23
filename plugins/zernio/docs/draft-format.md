@@ -83,6 +83,7 @@ After the fields, a blank line, then the **post text**, used on every platform.
 - The same `id` twice in the file, or an `id` already in the client's Zernio queue.
 - First-comment text inside the post text (the old Facebook leak).
 - Text over a platform's limit (X 280 per part, unless split into a thread).
+- A missing media file, or a file over the platform's size limit.
 
 ## X rules (checked 2026-11-23 against docs.zernio.com/platforms/twitter)
 
@@ -92,6 +93,5 @@ After the fields, a blank line, then the **post text**, used on every platform.
 - **Volume:** more than 25 posts an hour on one account are held by Zernio until the hour frees up. The check warns when a day's file would go over that.
 - **Rate limits:** if X rate-limits the account, every post scheduled inside the cool-down fails (10 minutes, doubling on each further hit within 24 hours). Read-back reports these failures by post id.
 - **Cost:** X charges for every API call, and Zernio passes that on. Each X post and each thread part is a call.
-- A missing media file, or a file over the platform's size limit.
 
 The check lists every problem at once, so one run shows everything to fix.
