@@ -202,6 +202,7 @@ class MediaTests(unittest.TestCase):
             self.assertGreaterEqual(len(seen), 4)
         finally:
             server.shutdown()
+            server.server_close()
 
     def test_media_types(self):
         self.assertEqual(media.media_type("a.MOV"), "video")
