@@ -14,6 +14,7 @@ Base URL `https://zernio.com/api/v1`. Auth header `Authorization: Bearer <key>`.
 | `GET /posts?profileId&fromDate&toDate&status&view=summary` | Duplicate check and read-back | docs.zernio.com/posts/list-posts |
 | `GET /posts/{postId}` | Read back one post: overall and per-platform status, `errorMessage` | docs.zernio.com/guides/post-lifecycle |
 | `DELETE /posts/{postId}` | Live test clean-up only; unpublished posts only | docs.zernio.com/products/scheduler |
+| `POST /tools/validate/post` | The check: Zernio's own validation of a post body, nothing created | docs.zernio.com/products/posting |
 
 ## Fields on `POST /posts`
 
@@ -36,4 +37,6 @@ Base URL `https://zernio.com/api/v1`. Auth header `Authorization: Bearer <key>`.
 
 ## Size limits checked before upload
 
-From the Zernio media page (`.claude/skills/late-api/rules/media.md` in the brain): images 5 MB to 32 MB and video 50 MB to 5 GB depending on platform; X 1 to 4 images, 2 min 20 s video; Instagram 4:5 to 1.91:1; Bluesky 4 images, 3 min. The plugin keeps this table in `scripts/limits.py` with the source date.
+Per platform, from each platform's page on docs.zernio.com, not the brain's older `late-api` media page (that page says X takes 1 to 4 images; Zernio's X page says 20). X (docs.zernio.com/platforms/twitter): 280 characters free, 25,000 Premium, links count 23 and emojis 2; up to 20 images at 5 MB, or 1 video up to 512 MB, or 1 GIF up to 15 MB; duplicate text on one account within 24 hours returns 409; over 25 posts an hour per account are held; an X rate limit starts a cool-down of 10 minutes that doubles; X bills every API call. Instagram: carousel up to 20 items, 4:5 to 1.91:1. The plugin keeps this table in `scripts/limits.py` with the source page and date for each row.
+
+`POST /tools/validate/post` checks a post body for errors without creating it (docs.zernio.com/products/posting). The plugin's check calls it for every post after its own checks pass.

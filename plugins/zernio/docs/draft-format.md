@@ -74,7 +74,7 @@ After the fields, a blank line, then the **post text**, used on every platform.
 
 **Per-platform text:** a `### <platform>` section under the post replaces the text for that platform only.
 
-**X threads:** a `### x thread` section; each part separated by a line holding only `---`. The first part is the opening post.
+**X threads:** a `### x thread` section; each part separated by a line holding only `---`. The first part is the opening post. Each part follows the X rules below.
 
 ## What the check stops on
 
@@ -83,6 +83,15 @@ After the fields, a blank line, then the **post text**, used on every platform.
 - The same `id` twice in the file, or an `id` already in the client's Zernio queue.
 - First-comment text inside the post text (the old Facebook leak).
 - Text over a platform's limit (X 280 per part, unless split into a thread).
+
+## X rules (checked 2026-11-23 against docs.zernio.com/platforms/twitter)
+
+- **280 characters per post or thread part** on a free X account, counted the way X counts: every link is 23 characters, every emoji 2. A client whose X account is Premium sets `x premium: yes` in setup, which raises the limit to 25,000.
+- **Media per post:** up to 20 images (5 MB each), or 1 video (MP4 or MOV, up to 512 MB; X sets the allowed length per account), or 1 GIF (up to 15 MB). Not a mix.
+- **No repeats:** X rejects the same or very similar text on the same account within 24 hours. The check compares each X post with the account's queue and recent posts.
+- **Volume:** more than 25 posts an hour on one account are held by Zernio until the hour frees up. The check warns when a day's file would go over that.
+- **Rate limits:** if X rate-limits the account, every post scheduled inside the cool-down fails (10 minutes, doubling on each further hit within 24 hours). Read-back reports these failures by post id.
+- **Cost:** X charges for every API call, and Zernio passes that on. Each X post and each thread part is a call.
 - A missing media file, or a file over the platform's size limit.
 
 The check lists every problem at once, so one run shows everything to fix.
