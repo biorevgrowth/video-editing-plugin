@@ -70,7 +70,7 @@ Where the client file lives: `config/clients/<slug>/zernio.json` if that folder 
 
 ## Schedule a day's posts
 
-Write the day in the draft format (`docs/draft-format.md`, with an example), then `/zernio:upload path/to/draft.md`.
+Write the day in the draft format (`docs/draft-format.md`, with an example), then `/zernio:upload path/to/draft.md`. Add `as-draft` to save the posts as Zernio drafts instead: they never publish, and someone reviews and schedules them in the Zernio dashboard.
 
 What happens:
 1. **Check**, nothing sent: fields, times (at least 15 minutes ahead; Zernio publishes a past time immediately), the client's connected platforms, X's 280-character count, media sizes, first comments leaking into post text, ids or X text already in the queue.
