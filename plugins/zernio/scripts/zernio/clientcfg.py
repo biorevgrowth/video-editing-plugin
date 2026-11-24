@@ -4,7 +4,7 @@ The file holds ids and a key *reference*, never a key, so it can be shared
 with the team in the company repository. Where it lives, first match wins:
 1. `$ZERNIO_CLIENTS_DIR/<slug>.json`
 2. `config/clients/<slug>/zernio.json`, when `config/clients/<slug>/` exists
-   (the BioRevGrowth brain layout)
+   (a company-brain layout)
 3. `zernio/clients/<slug>.json` in the current folder
 """
 from __future__ import annotations
