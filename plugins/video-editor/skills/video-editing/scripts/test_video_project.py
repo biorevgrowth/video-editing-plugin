@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stderr
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from unittest import mock
 
 import video_project
@@ -577,6 +577,10 @@ class VerifyFpsTests(unittest.TestCase):
 
 
 class UtilityTests(unittest.TestCase):
+    def test_ffconcat_quote_preserves_windows_drive_and_spaces(self) -> None:
+        path = PureWindowsPath("D:/A folder/part.mp4")
+        self.assertEqual(video_project.ffconcat_quote(path), "file 'D:/A folder/part.mp4'")
+
     def test_ffconcat_quote_escapes_single_quote(self) -> None:
         quoted = video_project.ffconcat_quote(Path("/tmp/client's cut.mp4"))
         self.assertEqual(quoted, "file '/tmp/client'\\''s cut.mp4'")
@@ -589,6 +593,17 @@ class UtilityTests(unittest.TestCase):
         command = video_project.parse_command("ffmpeg; touch /tmp/should-not-run", "ffmpeg")
         self.assertEqual(command[0], "ffmpeg;")
         self.assertEqual(command[1:], ("touch", "/tmp/should-not-run"))
+
+    def test_existing_executable_with_a_space_stays_one_token(self) -> None:
+        """`C:/Program Files/...` and `/Volumes/Client's Drive/...` split into
+        nonsense under POSIX rules; an existing file is passed through whole."""
+        with tempfile.TemporaryDirectory() as temporary:
+            binary = Path(temporary) / "Program Files" / "ffmpeg's build" / "ffmpeg"
+            binary.parent.mkdir(parents=True)
+            binary.write_text("#!/bin/sh\n", encoding="utf-8")
+            self.assertEqual(
+                video_project.parse_command(f"  {binary}  ", "ffmpeg"), (str(binary),)
+            )
 
     def test_init_rejects_odd_dimensions(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

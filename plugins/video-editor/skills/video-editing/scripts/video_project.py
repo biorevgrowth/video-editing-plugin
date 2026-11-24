@@ -154,6 +154,16 @@ def resolve_source_path(source_root: Path, relative: Any, label: str) -> Path:
 
 
 def parse_command(value: str, label: str) -> tuple[str, ...]:
+    """Tokenise a tool override without a shell.
+
+    An existing executable is one token even when its own path contains a
+    space or an apostrophe: `C:/Program Files/ffmpeg/bin/ffmpeg.exe` is a file,
+    and POSIX splitting would hand FFmpeg two broken halves of its own name.
+    Everything else still splits, so `npx remotion ffmpeg` keeps working.
+    """
+    stripped = value.strip()
+    if stripped and Path(stripped).is_file():
+        return (stripped,)
     parts = tuple(shlex.split(value))
     if not parts:
         raise VideoProjectError(f"{label} command cannot be empty")
@@ -855,7 +865,7 @@ def flatten_clips(data: dict[str, Any]) -> list[tuple[dict[str, Any], dict[str, 
 
 
 def ffconcat_quote(path: Path) -> str:
-    escaped = str(path).replace("'", "'\\''")
+    escaped = path.as_posix().replace("'", "'\\''")
     return f"file '{escaped}'"
 
 

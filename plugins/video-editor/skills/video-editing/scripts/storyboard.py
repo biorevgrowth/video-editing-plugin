@@ -9,7 +9,9 @@ Usage:
   python3 storyboard.py PROJECT_DIR --validate-only     # check without extracting frames
 
 Frames extract to work/storyboard/frames/ at 300px wide; markdown to
-work/storyboard/storyboard.md.
+work/storyboard/storyboard.md. FFmpeg and FFprobe come from PATH unless
+--ffmpeg / --ffprobe name absolute binaries, which is how the pipeline passes
+the configured ones on a host without them on PATH.
 """
 from __future__ import annotations
 
@@ -21,9 +23,11 @@ import sys
 from pathlib import Path
 
 
-def ffprobe_duration(path: Path) -> float:
+def ffprobe_duration(path: Path, ffprobe: str | None = None) -> float:
+    """Probe one source. `ffprobe` is the configured absolute binary when the
+    pipeline passes one; standalone runs keep using the one on PATH."""
     out = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+        [ffprobe or "ffprobe", "-v", "error", "-show_entries", "format=duration",
          "-of", "csv=p=0", str(path)],
         capture_output=True, text=True, check=True,
     ).stdout.strip()
@@ -96,10 +100,14 @@ def from_edl(edl: dict) -> dict:
     }
 
 
-def extract_frame(source: Path, at: float, out: Path) -> None:
-    ffmpeg = shutil.which("ffmpeg")
+def extract_frame(source: Path, at: float, out: Path,
+                  ffmpeg_binary: str | None = None) -> None:
+    ffmpeg = ffmpeg_binary or shutil.which("ffmpeg")
     if not ffmpeg:
-        raise SystemExit("ffmpeg not on PATH — install it or render elsewhere")
+        raise SystemExit(
+            "ffmpeg not on PATH — install it, pass --ffmpeg with an absolute "
+            "path, or render elsewhere"
+        )
     out.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(
         [ffmpeg, "-v", "error", "-ss", str(at), "-i", str(source),
@@ -145,7 +153,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--from-edl", action="store_true",
                     help="Bootstrap storyboard.json from edit/final-edit.json")
     ap.add_argument("--validate-only", action="store_true")
+    ap.add_argument("--ffmpeg", default=None,
+                    help="Absolute path to ffmpeg (default: the one on PATH)")
+    ap.add_argument("--ffprobe", default=None,
+                    help="Absolute path to ffprobe (default: the one on PATH)")
     args = ap.parse_args(argv)
+    for label, binary in (("--ffmpeg", args.ffmpeg), ("--ffprobe", args.ffprobe)):
+        if binary and not Path(binary).expanduser().is_file():
+            ap.error(f"{label} is not a file: {binary}")
 
     project = Path(args.project_dir).expanduser().resolve()
     sb_dir = project / "work" / "storyboard"
@@ -166,7 +181,7 @@ def main(argv: list[str] | None = None) -> int:
         for name in {b.get("pictureSource"),
                      (b.get("anchor") or {}).get("source")} - {None}:
             if name not in durations:
-                durations[name] = ffprobe_duration(source_root / name)
+                durations[name] = ffprobe_duration(source_root / name, args.ffprobe)
 
     errors = validate(board, source_root, durations)
     if errors:
@@ -182,7 +197,7 @@ def main(argv: list[str] | None = None) -> int:
     for b in board["beats"]:
         rel = f"frames/{b['id']}.jpg"
         extract_frame(source_root / b["pictureSource"], float(b["pictureAt"]),
-                      sb_dir / rel)
+                      sb_dir / rel, args.ffmpeg)
         frames_rel[b["id"]] = rel
     md = render_markdown(board, frames_rel)
     (sb_dir / "storyboard.md").write_text(md)

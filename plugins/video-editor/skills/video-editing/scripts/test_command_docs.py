@@ -29,14 +29,26 @@ EXPECTED_SHAPE = {
 
 
 def documented_calls(name: str) -> list[tuple[str, str, list[str]]]:
-    """Yield (command_file, subcommand, positional_args) for video_project.py calls."""
+    """Yield (command_file, subcommand, positional_args) for video_project.py calls.
+
+    Shell quotes are stripped before anything is compared: the documented
+    invocations quote every path so that a directory with a space in it (the
+    normal case on Windows, `C:/Users/Owner Name/...`) reaches the helper as
+    one argument, and a quoted `"$S/video_project.py"` leaves its closing quote
+    at the head of the tail.
+    """
     out: list[tuple[str, str, list[str]]] = []
     for md in sorted(COMMANDS.glob("*.md")):
         for line in md.read_text(encoding="utf-8").splitlines():
             if f"$S/{name}" not in line:
                 continue
             tail = line.split(f"$S/{name}", 1)[1].split("#", 1)[0].strip()
-            tokens = [t for t in tail.split() if not t.startswith("-") and t != "\\"]
+            tokens: list[str] = []
+            for raw in tail.split():
+                token = raw.strip("\"'")
+                if not token or token.startswith("-") or token == "\\":
+                    continue
+                tokens.append(token)
             if not tokens:
                 continue
             out.append((md.name, tokens[0], tokens[1:]))
