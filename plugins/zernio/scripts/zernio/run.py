@@ -83,11 +83,13 @@ def _write(path: str, data: Dict) -> None:
 
 
 def upload(api, d: zdraft.Draft, client: Dict, skip=(), say: Callable[[str], None] = print,
-           progress: Optional[Callable[[str, int, int], None]] = None, out_path: Optional[str] = None) -> Dict:
+           progress: Optional[Callable[[str, int, int], None]] = None, out_path: Optional[str] = None,
+           as_draft: bool = False) -> Dict:
     out_path = out_path or result_path(d.path)
     posts = [p for p in d.posts if p.id not in skip]
     result = {"draft": os.path.abspath(d.path), "client": client["client"], "profileId": client["profileId"],
-              "stage": "media", "posts": [], "skipped": list(skip), "validationErrors": []}
+              "stage": "media", "posts": [], "skipped": list(skip), "validationErrors": [],
+              "asDraft": as_draft}
     _write(out_path, result)
 
     # 2. media first
@@ -108,12 +110,12 @@ def upload(api, d: zdraft.Draft, client: Dict, skip=(), say: Callable[[str], Non
     bodies = []
     for p in posts:
         items = [uploaded[zcheck.resolve_media(d, m)[0]] for m in p.media]
-        bodies.append((p, zcheck.build_body(d, p, client, items)))
+        bodies.append((p, zcheck.build_body(d, p, client, items, as_draft=as_draft)))
 
     # 3. Zernio validates everything before anything is created
     result["stage"] = "validate"
     for p, body in bodies:
-        verdict = api.validate_post(body)
+        verdict = api.validate_post(body, allow_draft=as_draft)
         for err in verdict.get("errors") or []:
             result["validationErrors"].append(f"{p.id} {err.get('platform', '')}: {err.get('error', err)}")
         for warn in verdict.get("warnings") or []:
@@ -130,15 +132,23 @@ def upload(api, d: zdraft.Draft, client: Dict, skip=(), say: Callable[[str], Non
         entry = {"id": p.id, "idempotencyKey": key, "sent": body}
         result["posts"].append(entry)
         _write(out_path, result)
-        post = api.create_post(body, idempotency_key=key)
+        post = api.create_post(body, idempotency_key=key, allow_draft=as_draft)
         entry["postId"] = post.get("_id") or post.get("postId")
         entry["status"] = post.get("status")
         entry["scheduledForUtc"] = post.get("scheduledFor")
         _write(out_path, result)
-        say(f"scheduled {p.id} as {entry['postId']} ({entry['status']})")
+        say(f"{'saved draft' if as_draft else 'scheduled'} {p.id} as {entry['postId']} ({entry['status']})")
     result["stage"] = "created"
     _write(out_path, result)
     return result
+
+
+def _account_id(target: Dict):
+    """Zernio returns accountId as an id string or as the full account object."""
+    acc = target.get("accountId")
+    if isinstance(acc, dict):
+        return acc.get("_id") or acc.get("id")
+    return acc or (target.get("account") or {}).get("_id")
 
 
 def verify(api, result: Dict) -> List[Dict]:
@@ -156,10 +166,20 @@ def verify(api, result: Dict) -> List[Dict]:
         if (live.get("content") or "").strip() != (sent.get("content") or "").strip() and live.get("content") is not None:
             row["problems"].append("text in Zernio differs from the text sent")
         want = {(t["platform"], t["accountId"]) for t in sent["platforms"]}
-        got = {(t.get("platform"), t.get("accountId") or (t.get("account") or {}).get("_id")) for t in live.get("platforms") or []}
-        missing = sorted(pl for pl, acc in want if (pl, acc) not in got and pl not in {g[0] for g in got if g[1] is None})
+        live_platforms = live.get("platforms") or []
+        got = {(t.get("platform"), _account_id(t)) for t in live_platforms}
+        missing = sorted(pl for pl, acc in want if (pl, acc) not in got)
         if missing:
             row["problems"].append("missing or on a different account: " + ", ".join(missing))
+        sent_comments = {t["platform"]: (t.get("platformSpecificData") or {}).get("firstComment")
+                         for t in sent["platforms"]}
+        for t in live_platforms:
+            expected = sent_comments.get(t.get("platform"))
+            stored = (t.get("platformSpecificData") or {}).get("firstComment")
+            if expected and stored != expected:
+                row["problems"].append(f"{t.get('platform')} first comment in Zernio differs from the one sent")
+        if live.get("mediaItems") is not None and len(live["mediaItems"]) != len(sent.get("mediaItems") or []):
+            row["problems"].append(f"{len(live['mediaItems'])} media items in Zernio, {len(sent.get('mediaItems') or [])} sent")
         row["platforms"] = [{"platform": t.get("platform"), "status": t.get("status"),
                              "error": t.get("errorMessage")} for t in live.get("platforms") or []]
         for t in row["platforms"]:

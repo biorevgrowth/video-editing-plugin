@@ -40,3 +40,16 @@ Base URL `https://zernio.com/api/v1`. Auth header `Authorization: Bearer <key>`.
 Per platform, from each platform's page on docs.zernio.com, not the brain's older `late-api` media page (that page says X takes 1 to 4 images; Zernio's X page says 20). X (docs.zernio.com/platforms/twitter): 280 characters free, 25,000 Premium, links count 23 and emojis 2; up to 20 images at 5 MB, or 1 video up to 512 MB, or 1 GIF up to 15 MB; duplicate text on one account within 24 hours returns 409; over 25 posts an hour per account are held; an X rate limit starts a cool-down of 10 minutes that doubles; X bills every API call. Instagram: carousel up to 20 items, 4:5 to 1.91:1. The plugin keeps this table in `scripts/limits.py` with the source page and date for each row.
 
 `POST /tools/validate/post` checks a post body for errors without creating it (docs.zernio.com/products/posting). The plugin's check calls it for every post after its own checks pass.
+
+## Live test, 2026-11-24
+
+Run on the owner's own Zernio account (profile Default, one LinkedIn account), as drafts at the owner's request ("upload as drafts"), key from 1Password `op://Zernio/biorevgrowth/credential`.
+
+- Key read from 1Password at call time; never printed. `GET /profiles`, `GET /accounts?profileId`, `GET /posts` and `POST /tools/validate/post` answered in the shapes above.
+- `POST /media/presign` plus a streamed PUT carried a 233 MB, 60-second 1080x1920 video and a 92 KB image; the whole run, both uploads, validation and two creates, took 171 seconds.
+- `POST /posts` with `isDraft: true` saved both as drafts (`status: draft`); tags, text, first comment and media were stored as sent.
+- **Shape found live:** `GET /posts/{id}` returns `platforms[].accountId` as the full account object (`{_id, platform, username, displayName, isActive, profileId, ...}`), not an id string. Read-back reads `accountId._id`; tests use this shape.
+- The duplicate check found both drafts by tag in the live queue and refused a second upload.
+- `DELETE /posts/{id}` removed both; a follow-up `GET` returned 404.
+- Not covered live: a scheduled (non-draft) post and its time-zone conversion; Facebook, Instagram and X (only LinkedIn is connected on this account).
+

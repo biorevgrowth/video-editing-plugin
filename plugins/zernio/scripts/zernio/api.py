@@ -4,7 +4,8 @@ Every endpoint and field used here is listed, with its source page, in
 docs/zernio-api-notes.md. Python 3.9 standard library only.
 
 Safety rules enforced here, whatever the caller sends:
-- a post is always scheduled: never publishNow, never a draft by omission;
+- a post is always scheduled, or saved as a draft only when asked for
+  (allow_draft); never publishNow, never a draft by omission;
 - the scheduled time must be at least MIN_LEAD_MINUTES ahead, because
   Zernio publishes a past time immediately;
 - a create is retried only with the same Idempotency-Key, so a timeout
@@ -64,12 +65,14 @@ def scheduled_instant(scheduled_for: str, tz_name: Optional[str]) -> datetime:
     return moment.astimezone(timezone.utc)
 
 
-def check_post_is_safe(body: Dict[str, Any], now: Optional[datetime] = None) -> None:
-    """Raise UnsafePost unless the body schedules a post safely in the future."""
+def check_post_is_safe(body: Dict[str, Any], now: Optional[datetime] = None, allow_draft: bool = False) -> None:
+    """Raise UnsafePost unless the body schedules a post (or, when asked, a draft) safely in the future."""
     if body.get("publishNow"):
         raise UnsafePost("publishNow is never sent: posts are always scheduled")
-    if body.get("isDraft"):
-        raise UnsafePost("drafts are not created by this plugin")
+    if body.get("isDraft") and not allow_draft:
+        raise UnsafePost("a draft was not asked for; use the draft option to save drafts")
+    if allow_draft and body.get("isDraft") is not True:
+        raise UnsafePost("draft mode needs isDraft true in the body")
     if not body.get("scheduledFor"):
         raise UnsafePost("scheduledFor is required (without it Zernio saves a draft)")
     if not body.get("platforms"):
@@ -189,15 +192,16 @@ class Zernio:
         return reply.get("post", reply)
 
     # ---- writes ----------------------------------------------------------
-    def validate_post(self, body: Dict[str, Any]) -> dict:
+    def validate_post(self, body: Dict[str, Any], allow_draft: bool = False) -> dict:
         """Zernio's own check of a post body. Creates nothing."""
-        check_post_is_safe(body)
+        check_post_is_safe(body, allow_draft=allow_draft)
         return self._request("POST", "/tools/validate/post", body=body)
 
     def create_post(self, body: Dict[str, Any], idempotency_key: Optional[str] = None,
-                    now: Optional[datetime] = None) -> dict:
-        """Schedule one post. The same Idempotency-Key is reused on every retry."""
-        check_post_is_safe(body, now=now)
+                    now: Optional[datetime] = None, allow_draft: bool = False) -> dict:
+        """Schedule one post (or save it as a draft when allow_draft). The same Idempotency-Key
+        is reused on every retry."""
+        check_post_is_safe(body, now=now, allow_draft=allow_draft)
         key = idempotency_key or str(uuid.uuid4())
         reply = self._request("POST", "/posts", body=body, headers={"Idempotency-Key": key})
         post = reply.get("post", reply)

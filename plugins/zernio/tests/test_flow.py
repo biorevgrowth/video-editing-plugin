@@ -172,18 +172,22 @@ class FakeApi:
         self.presigned.append(filename)
         return {"uploadUrl": "unused", "publicUrl": f"https://media.zernio.com/temp/{filename}"}
 
-    def validate_post(self, body):
+    def validate_post(self, body, allow_draft=False):
         return {"valid": not self.validate_errors, "errors": self.validate_errors}
 
-    def create_post(self, body, idempotency_key=None):
+    def create_post(self, body, idempotency_key=None, allow_draft=False):
         self.created.append(body); self.keys.append(idempotency_key)
         return {"_id": f"post{len(self.created)}", "status": "scheduled", "scheduledFor": "x"}
 
     def get_post(self, post_id):
         body = self.created[int(post_id[4:]) - 1]
-        plats = [{"platform": t["platform"], "accountId": ("zzz" if self.wrong_account else t["accountId"]),
-                  "status": "pending"} for t in body["platforms"]]
-        return {"_id": post_id, "status": "scheduled", "content": body["content"], "platforms": plats}
+        # Shaped like the real reply seen in the 2026-11-24 live test: accountId is the account object.
+        plats = [{"platform": t["platform"],
+                  "accountId": {"_id": "zzz" if self.wrong_account else t["accountId"], "platform": t["platform"]},
+                  "platformSpecificData": t.get("platformSpecificData", {}), "status": "pending"}
+                 for t in body["platforms"]]
+        return {"_id": post_id, "status": "scheduled", "content": body["content"], "platforms": plats,
+                "mediaItems": [{"_id": "m", **m} for m in body.get("mediaItems", [])]}
 
 
 class FlowTests(unittest.TestCase):
@@ -216,6 +220,13 @@ class FlowTests(unittest.TestCase):
         self.assertEqual([p["postId"] for p in saved["posts"]], ["post1", "post2", "post3"])
         self.assertEqual(api.created[2]["mediaItems"][0]["type"], "video")
         self.assertTrue(all(not r["problems"] for r in run.verify(api, result)))
+
+    def test_as_draft_marks_every_post(self):
+        api = FakeApi()
+        with Workspace() as w:
+            run.upload(api, run.load_draft(w.path), CLIENT, say=lambda m: None, as_draft=True)
+        self.assertTrue(all(b.get("isDraft") is True for b in api.created))
+        self.assertTrue(all("requiresApproval" not in b for b in api.created))
 
     def test_read_back_catches_a_wrong_account(self):
         api = FakeApi()

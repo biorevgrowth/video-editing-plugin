@@ -11,7 +11,8 @@ Setup:
 
 Posting:
   zernio_cli.py check   --draft FILE [--skip-existing]     local checks + live queue; nothing sent
-  zernio_cli.py upload  --draft FILE --yes [--skip-existing]  media, Zernio validation, create, result file
+  zernio_cli.py upload  --draft FILE --yes [--skip-existing] [--as-draft]  media, Zernio validation, create, result file
+                        (--as-draft saves Zernio drafts that never publish, for review in the dashboard)
   zernio_cli.py verify  --result FILE                        read back what was created
   zernio_cli.py delete-test --client SLUG --post-id ID       live-test clean-up only
 
@@ -128,7 +129,8 @@ def cmd_upload(args) -> int:
             last[name] = pct
             print(f"  {name}: {pct}%", file=sys.stderr)
 
-    result = run.upload(api, d, client, skip=skipped, say=lambda m: print(m, file=sys.stderr), progress=progress)
+    result = run.upload(api, d, client, skip=skipped, say=lambda m: print(m, file=sys.stderr), progress=progress,
+                        as_draft=args.as_draft)
     path = run.result_path(d.path)
     if result["validationErrors"]:
         out({"ok": False, "stage": result["stage"], "validationErrors": result["validationErrors"],
@@ -188,6 +190,7 @@ def main(argv=None) -> int:
         p.add_argument("--skip-existing", action="store_true")
         if name == "upload":
             p.add_argument("--yes", action="store_true")
+            p.add_argument("--as-draft", action="store_true")
         p.set_defaults(fn=fn)
     p = sub.add_parser("verify"); p.add_argument("--result", required=True); p.set_defaults(fn=cmd_verify)
     p = sub.add_parser("delete-test"); p.add_argument("--client", required=True); p.add_argument("--post-id", required=True)

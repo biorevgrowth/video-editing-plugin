@@ -1,11 +1,11 @@
 ---
 description: "Schedule a day's posts in Zernio: check, show the plan, wait for a yes, upload (large video included), read back"
-argument-hint: "<path/to/draft.md> [skip-existing]"
+argument-hint: "<path/to/draft.md> [skip-existing] [as-draft]"
 ---
 
 # /zernio:upload
 
-Schedules the posts in one draft file (format: `${CLAUDE_PLUGIN_ROOT}/docs/draft-format.md`) for the client named in its top block. Posts are always *scheduled*; nothing is published on the spot.
+Schedules the posts in one draft file (format: `${CLAUDE_PLUGIN_ROOT}/docs/draft-format.md`) for the client named in its top block. Posts are always *scheduled*; nothing is published on the spot. With `as-draft`, they are saved as Zernio drafts instead: they never publish, and someone reviews and schedules them in the Zernio dashboard.
 
 `CLI` below means: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/zernio_cli.py"`. Every sub-command prints JSON. Never print or write the key; never put it on a command line. Never edit the draft yourself to make a check pass: report the problem and let the person fix the text.
 
@@ -21,11 +21,11 @@ Run `CLI check --draft <file>` (add `--skip-existing` only if the person passed 
 
 From `plan`, show one line per post: id, local time and time zone, platforms with account names, media files, first comments, X thread length, and the start of the text. Say where the key comes from (`keyFrom`) and how many posts and media files will be sent.
 
-Ask: "Schedule these N posts? (yes / no)". Continue only on an explicit yes in the person's own message. Anything else stops here with nothing sent.
+Ask: "Schedule these N posts? (yes / no)", or with `as-draft`: "Save these N posts as Zernio drafts? (yes / no)". Continue only on an explicit yes in the person's own message. Anything else stops here with nothing sent.
 
 ## 3. Upload
 
-Run `CLI upload --draft <file> --yes` (plus `--skip-existing` if used in step 1). Progress for each media file prints as it uploads; a large video can take minutes, which is expected.
+Run `CLI upload --draft <file> --yes` (plus `--skip-existing` if used in step 1, and `--as-draft` for drafts). Progress for each media file prints as it uploads; a large video can take minutes, which is expected.
 
 - If it stops at `validationErrors`, nothing was created. Show the errors by post and stop.
 - If any other error appears part way, show it and point to the result file (`<draft>.zernio-result.json`): it lists every post already created. Do not rerun blindly; rerun with `skip-existing` once the cause is fixed, so created posts are not repeated.

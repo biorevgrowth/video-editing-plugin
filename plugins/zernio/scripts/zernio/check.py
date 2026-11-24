@@ -179,7 +179,8 @@ def check_queue(d: zdraft.Draft, client: Dict, existing: List[Dict], skip_existi
     return problems, skipped
 
 
-def build_body(d: zdraft.Draft, p: zdraft.Post, client: Dict, media_items: List[Dict]) -> Dict:
+def build_body(d: zdraft.Draft, p: zdraft.Post, client: Dict, media_items: List[Dict],
+               as_draft: bool = False) -> Dict:
     tz = d.timezone or client["timezone"]
     targets = []
     for platform in p.platforms:
@@ -205,6 +206,8 @@ def build_body(d: zdraft.Draft, p: zdraft.Post, client: Dict, media_items: List[
     }
     if media_items:
         body["mediaItems"] = media_items
-    if client.get("requiresApproval"):
+    if as_draft:
+        body["isDraft"] = True
+    elif client.get("requiresApproval"):
         body["requiresApproval"] = True
     return body

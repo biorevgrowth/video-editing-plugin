@@ -88,6 +88,15 @@ class SafetyTests(unittest.TestCase):
         self.assertEqual(zapi.scheduled_instant("2026-12-01T09:00:00", "America/Chicago"),
                          datetime(2026, 12, 1, 15, 0, tzinfo=timezone.utc))
 
+    def test_draft_only_when_asked(self):
+        with self.assertRaises(zapi.UnsafePost):
+            zapi.check_post_is_safe(body(isDraft=True), now=NOW - timedelta(days=1))
+        zapi.check_post_is_safe(body(isDraft=True), now=NOW - timedelta(days=1), allow_draft=True)
+        with self.assertRaises(zapi.UnsafePost):  # draft mode never sends a non-draft
+            zapi.check_post_is_safe(body(), now=NOW - timedelta(days=1), allow_draft=True)
+        with self.assertRaises(zapi.UnsafePost):  # the 15-minute rule still applies to drafts
+            zapi.check_post_is_safe(body(isDraft=True), now=NOW + timedelta(hours=4), allow_draft=True)
+
     def test_missing_account_is_refused(self):
         with self.assertRaises(zapi.UnsafePost):
             zapi.check_post_is_safe(body(platforms=[{"platform": "x"}]), now=NOW)
