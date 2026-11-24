@@ -1,0 +1,8 @@
+{
+  "name": "zernio",
+  "description": "Schedule a client's social posts in Zernio safely: check, confirm, upload (large video included), read back. Client-agnostic; keys come from 1Password.",
+  "version": "1.0.0",
+  "author": {
+    "name": "Shaun Thresher"
+  }
+}

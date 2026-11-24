@@ -1,6 +1,8 @@
 {
   "name": "biorevgrowth-tools",
-  "owner": { "name": "Shaun Thresher" },
+  "owner": {
+    "name": "Shaun Thresher"
+  },
   "metadata": {
     "description": "BioRevGrowth client tooling for Claude Code",
     "version": "1.0.0"
@@ -10,6 +12,11 @@
       "name": "video-editor",
       "source": "./plugins/video-editor",
       "description": "Transcript-first video editing with Claude: local Whisper transcription, EDL picture cuts via FFmpeg, Remotion captions and finishing, measured QA gates."
+    },
+    {
+      "name": "zernio",
+      "source": "./plugins/zernio",
+      "description": "Schedule a client's social posts in Zernio safely: check, confirm, upload (large video included), read back. Client-agnostic; keys come from 1Password."
     }
   ]
 }
