@@ -57,8 +57,8 @@ def validate(data: Dict[str, Any]) -> List[str]:
     if not data.get("profileId"):
         problems.append("profileId is missing")
     ref = str(data.get("keyRef", ""))
-    if not (ref.startswith("op://") or ref.startswith("env:")):
-        problems.append("keyRef must start with op:// or env: (never the key itself)")
+    if not (ref.startswith("op://") or ref.startswith("keychain:") or ref.startswith("env:")):
+        problems.append("keyRef must start with op://, keychain: or env: (never the key itself)")
     if not data.get("timezone"):
         problems.append("timezone is missing")
     accounts = data.get("accounts")
@@ -72,7 +72,7 @@ def validate(data: Dict[str, Any]) -> List[str]:
         if flag in data and not isinstance(data[flag], bool):
             problems.append(f"{flag} must be true or false")
     for key, value in data.items():
-        if isinstance(value, str) and re.match(r"^(sk_|zr_|Bearer\s)", value):
+        if isinstance(value, str) and re.match(r"^(sk_|zrk_|Bearer\s)", value):
             problems.append(f"{key} looks like a secret; store a keyRef instead")
     return problems
 

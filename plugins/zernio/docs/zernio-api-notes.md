@@ -2,7 +2,7 @@
 
 Checked 2026-11-23 against docs.zernio.com (via context7). Every field the plugin sends is listed here with its source. Do not add a field without adding it here first.
 
-Base URL `https://zernio.com/api/v1`. Auth header `Authorization: Bearer <key>`.
+Base URL `https://zernio.com/api/v1`. Auth header `Authorization: Bearer <key>`. Keys are made on the dashboard's API keys page (https://zernio.com/dashboard/api-keys, docs.zernio.com/glossary); a full key starts `sk_`, a restricted key `zrk_` and can be limited to chosen profiles (docs.zernio.com/multi-tenant).
 
 | Call | Used for | Source |
 |---|---|---|

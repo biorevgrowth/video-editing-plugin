@@ -15,13 +15,16 @@ Use the argument as the slug (lower case, hyphens). If missing, ask for it. If a
 
 ## 2. Where the key lives
 
-Ask the person for the key reference. Offer the two forms:
-- 1Password (preferred): `op://<vault>/<item>/<field>`, for example `op://Clients-Acme/Zernio API/credential`.
-- Environment variable (fallback): `env:<NAME>`.
+Ask where the person keeps, or wants to keep, this client's Zernio key. Offer the three options in plain words, with who each suits:
+1. **1Password**: for teams already sharing keys in 1Password. Reference `op://<vault>/<item>/<field>`.
+2. **macOS Keychain**: built into every Mac, nothing to install. Reference `keychain:zernio-<slug>`.
+3. **Environment variable**: for servers or other systems; the key sits in a file as plain text. Reference `env:ZERNIO_API_KEY_<SLUG>`.
+
+If the key is not stored yet, walk the person through the steps for their choice, one step at a time, from the **Keys** section of `${CLAUDE_PLUGIN_ROOT}/README.md`, substituting the client's slug in every command. The person types the commands that take the key themselves, in their own Terminal: never ask them to paste the key into this conversation, and never run a command that contains it. For the Keychain, they run `security add-generic-password -s zernio-<slug> -a zernio -w` and paste the key at the prompt; then you may run `security find-generic-password -s zernio-<slug> -a zernio` (without `-w`) to confirm the entry exists. If the person does not have the key yet, send them to the API keys page of the Zernio dashboard, https://zernio.com/dashboard/api-keys, and suggest a restricted key limited to this client's profile.
 
 Before first use for a client, ask who pays for that Zernio account and note the answer in your reply. Do not continue until the person names the payer.
 
-Run `CLI key-check --key-ref <ref>`. On an error, show it and stop. A missing 1Password CLI error already says how to install it; the person runs the install, not you.
+Run `CLI key-check --key-ref <ref>`. On an error, show it and stop. Each error already says what to fix (install the 1Password CLI, add the Keychain entry, set the variable); go back to that option's steps in the README with the person. They run installs and key commands, not you.
 
 ## 3. Profile
 

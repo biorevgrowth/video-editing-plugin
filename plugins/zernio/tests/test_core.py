@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
 from zernio import api as zapi  # noqa: E402
 from zernio import clientcfg, keys, media  # noqa: E402
 
-KEY = "zr_test_SECRET_123"
+KEY = "sk_test_SECRET_123"
 NOW = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
 
 
@@ -146,6 +146,31 @@ class KeyTests(unittest.TestCase):
         with self.assertRaises(keys.KeyError_) as caught:
             keys.resolve("op://V/I/F", which=lambda n: None)
         self.assertIn("brew install 1password-cli", str(caught.exception))
+
+    def test_keychain_reads_the_zernio_entry(self):
+        calls = []
+
+        class Proc:
+            returncode, stdout, stderr = 0, KEY + "\n", ""
+
+        def run(cmd, **kw):
+            calls.append(cmd)
+            return Proc()
+
+        self.assertEqual(keys.resolve("keychain:zernio-acme", run=run, which=lambda n: "/usr/bin/security"), KEY)
+        self.assertEqual(calls[0], ["security", "find-generic-password", "-s", "zernio-acme", "-a", "zernio", "-w"])
+
+    def test_missing_keychain_entry_says_how_to_add_it(self):
+        class Proc:
+            returncode, stdout, stderr = 44, "", "could not be found"
+
+        with self.assertRaises(keys.KeyError_) as caught:
+            keys.resolve("keychain:zernio-acme", run=lambda cmd, **kw: Proc(), which=lambda n: "/usr/bin/security")
+        self.assertIn("security add-generic-password -s zernio-acme -a zernio -w", str(caught.exception))
+
+    def test_keychain_off_a_mac(self):
+        with self.assertRaises(keys.KeyError_):
+            keys.resolve("keychain:zernio-acme", which=lambda n: None)
 
     def test_env_fallback(self):
         self.assertEqual(keys.resolve("env:ZK", environ={"ZK": KEY}), KEY)
