@@ -51,5 +51,6 @@ Run on the owner's own Zernio account (profile Default, one LinkedIn account), a
 - **Shape found live:** `GET /posts/{id}` returns `platforms[].accountId` as the full account object (`{_id, platform, username, displayName, isActive, profileId, ...}`), not an id string. Read-back reads `accountId._id`; tests use this shape.
 - The duplicate check found both drafts by tag in the live queue and refused a second upload.
 - `DELETE /posts/{id}` removed both; a follow-up `GET` returned 404.
-- Not covered live: a scheduled (non-draft) post and its time-zone conversion; Facebook, Instagram and X (only LinkedIn is connected on this account).
+- Scheduled post, same day (owner: "yes run test schedule post"): `scheduledFor` `2026-12-15T10:00:00` with `timezone` `Europe/Rome` was stored as `status: scheduled` at `2026-12-15T09:00:00Z`, the correct instant (Rome is UTC+1 in December). Read-back now compares stored and sent instants. Deleted, 404 confirmed.
+- Not covered live: Facebook, Instagram and X (only LinkedIn is connected on this account).
 

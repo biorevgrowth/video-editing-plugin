@@ -178,6 +178,14 @@ def verify(api, result: Dict) -> List[Dict]:
             stored = (t.get("platformSpecificData") or {}).get("firstComment")
             if expected and stored != expected:
                 row["problems"].append(f"{t.get('platform')} first comment in Zernio differs from the one sent")
+        if live.get("scheduledFor") and sent.get("scheduledFor"):
+            from . import api as zapi
+            want_at = zapi.scheduled_instant(sent["scheduledFor"], sent.get("timezone"))
+            got_at = zapi.scheduled_instant(live["scheduledFor"], live.get("timezone") or "UTC")
+            row["scheduledForUtc"] = got_at.isoformat()
+            if want_at != got_at:
+                row["problems"].append(f"Zernio holds {got_at.isoformat()}, but {sent['scheduledFor']} "
+                                       f"{sent.get('timezone')} is {want_at.isoformat()}")
         if live.get("mediaItems") is not None and len(live["mediaItems"]) != len(sent.get("mediaItems") or []):
             row["problems"].append(f"{len(live['mediaItems'])} media items in Zernio, {len(sent.get('mediaItems') or [])} sent")
         row["platforms"] = [{"platform": t.get("platform"), "status": t.get("status"),

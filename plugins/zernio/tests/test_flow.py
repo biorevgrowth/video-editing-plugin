@@ -163,9 +163,10 @@ class CheckTests(unittest.TestCase):
 
 
 class FakeApi:
-    def __init__(self, validate_errors=None, wrong_account=False):
+    def __init__(self, validate_errors=None, wrong_account=False, shift_time=False):
         self.validate_errors = validate_errors or []
         self.wrong_account = wrong_account
+        self.shift_time = shift_time
         self.created, self.presigned, self.keys = [], [], []
 
     def presign(self, filename, ctype, size):
@@ -186,7 +187,12 @@ class FakeApi:
                   "accountId": {"_id": "zzz" if self.wrong_account else t["accountId"], "platform": t["platform"]},
                   "platformSpecificData": t.get("platformSpecificData", {}), "status": "pending"}
                  for t in body["platforms"]]
+        from zernio import api as zapi
+        at = zapi.scheduled_instant(body["scheduledFor"], body["timezone"])
+        if self.shift_time:
+            at = at.replace(hour=(at.hour + 1) % 24)
         return {"_id": post_id, "status": "scheduled", "content": body["content"], "platforms": plats,
+                "scheduledFor": at.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
                 "mediaItems": [{"_id": "m", **m} for m in body.get("mediaItems", [])]}
 
 
@@ -220,6 +226,14 @@ class FlowTests(unittest.TestCase):
         self.assertEqual([p["postId"] for p in saved["posts"]], ["post1", "post2", "post3"])
         self.assertEqual(api.created[2]["mediaItems"][0]["type"], "video")
         self.assertTrue(all(not r["problems"] for r in run.verify(api, result)))
+
+    def test_read_back_catches_a_wrong_time(self):
+        api = FakeApi()
+        with Workspace() as w:
+            result = run.upload(api, run.load_draft(w.path), CLIENT, say=lambda m: None)
+        self.assertTrue(all(not r["problems"] for r in run.verify(api, result)))
+        api.shift_time = True
+        self.assertTrue(all(any("Zernio holds" in p for p in r["problems"]) for r in run.verify(api, result)))
 
     def test_as_draft_marks_every_post(self):
         api = FakeApi()
