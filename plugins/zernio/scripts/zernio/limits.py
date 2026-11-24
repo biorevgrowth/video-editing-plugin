@@ -2,8 +2,7 @@
 
 Sources (checked 2026-11-23): X from docs.zernio.com/platforms/twitter;
 Instagram carousel size from docs.zernio.com/platforms/instagram/posts; the
-rest from Zernio's media limits table (docs.zernio.com media page, mirrored in
-the BioRevGrowth brain at .claude/skills/late-api/rules/media.md). Text limits
+rest from Zernio's media limits table on docs.zernio.com. Text limits
 are enforced here only where Zernio's docs state them (X); Zernio's own
 validation, run before each post is created, catches the rest.
 """
