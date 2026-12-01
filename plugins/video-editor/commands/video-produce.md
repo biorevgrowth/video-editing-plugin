@@ -16,7 +16,7 @@ Runs the full local video pipeline: transcribe, shot map, storyboard, EDL, rough
 
 ## Step 0a: Shell contract (read once, applies to every block below)
 
-Config paths are absolute, forward-slash and stored unescaped, drive letter included: `C:/Users/Owner Name/video-editor/venv/Scripts/python.exe`. Git Bash accepts that spelling everywhere. Bind the paths at the start of each shell call that uses them. Use **single** quotes for literal values; an apostrophe in a path closes and reopens them (`'/Volumes/Client'\''s Drive/ffmpeg'`).
+Config paths are absolute, forward-slash and stored unescaped, drive letter included: `C:/Users/Owner Name/video-editor/venv/Scripts/python.exe`. Git Bash accepts that spelling everywhere. The Bash tool keeps no variables between calls, so bind the paths at the start of each shell call that uses them, and `JOB='{project-id}'` in each block that uses `$JOB`. Use **single** quotes for literal values; an apostrophe in a path closes and reopens them (`'/Volumes/Client'\''s Drive/ffmpeg'`).
 
 ```bash
 S="${CLAUDE_PLUGIN_ROOT}/skills/video-editing/scripts"   # expansion: double quotes
@@ -116,6 +116,7 @@ cp '{logo asset}' "$STAGE/logo.png"
 The launcher is the only place the hosts differ, and the config decides which it is: macOS keeps the `node_modules/.bin` shim in `remotionBin` and has no `node` field; Windows holds an absolute `node.exe` in `node` plus the absolute `@remotion/cli/remotion-cli.js` in `remotionBin`, because the `.bin` shim is a shell script Windows cannot execute. Build it as an array and expand it only as `"${R[@]}"`:
 
 ```bash
+JOB='{project-id}'
 R=("$REMOTION_BIN")
 if [ -n "$NODE" ]; then R=("$NODE" "$REMOTION_BIN"); fi
 ( cd "$REMOTION_DIR" && "${R[@]}" still src/index.ts video-finish check.png \
@@ -176,6 +177,7 @@ Mux and measure with `"$FFMPEG"` and `"$FFPROBE"`, quoting every path.
 Cleanup: after verified delivery, remove only the explicit `{remotionDir}/public/jobs/{project-id}/` staging directory. On failure, report its exact path and clean it before a retry. Never recursively delete `public/` or `~/video-editor/`.
 
 ```bash
+JOB='{project-id}'
 case "${JOB:-}" in
   ''|*[!a-z0-9-]*) echo "Cleanup skipped: invalid project ID" ;;
   *)

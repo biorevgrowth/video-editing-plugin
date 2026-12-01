@@ -87,6 +87,16 @@ class BinaryPassingDocContractTests(unittest.TestCase):
         for md, script, call in helper_invocations():
             self.assertIn(f'"$P" "$S/{script}"', call, f"{md}: unquoted call: {call.strip()}")
 
+    def test_every_block_that_reads_job_binds_it(self) -> None:
+        # The Bash tool keeps no variables between calls: an unbound $JOB renders
+        # to out/.mp4 and makes the staging cleanup skip every time.
+        text = (COMMANDS / "video-produce.md").read_text(encoding="utf-8")
+        blocks = re.findall(r"```bash\n(.*?)```", text, flags=re.S)
+        readers = [b for b in blocks if re.search(r"\$\{?JOB\b", b)]
+        self.assertTrue(readers)
+        for block in readers:
+            self.assertRegex(block, r"(?m)^JOB='\{project-id\}'$", f"block reads $JOB without binding it:\n{block}")
+
 
 class VideoProjectDocContractTests(unittest.TestCase):
     def setUp(self) -> None:
