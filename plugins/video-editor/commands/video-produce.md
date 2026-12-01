@@ -107,7 +107,17 @@ SFX sweetening: analyze the waveform (silencedetect plus per-second RMS) before 
 
 ## Step 8: Deliver
 
-Mux audio with two-pass loudnorm to -14 LUFS and copy the video from Remotion with `-c:v copy`. Set true peak to -1.5 dBTP before AAC encoding and verify that it measures at or below -1.0 dBTP after encoding. Check dimensions, constant frame rate, duration, and loudness. Re-transcribe the finished file with the same client word list (if supplied) and compare it with the approved storyboard. Write the asset manifest (provenance chain, licenses, blockers) in `renders/reports/`. Report file paths, unresolved judgment calls, and each unused b-roll clip with its reason.
+Mux audio with two-pass loudnorm to -14 LUFS and copy the video from Remotion with `-c:v copy`. Set true peak to -1.5 dBTP before AAC encoding and verify that it measures at or below -1.0 dBTP after encoding. Check dimensions, constant frame rate, duration, and loudness. Re-transcribe the finished file with the same client word list (if supplied) and compare it with the approved storyboard.
+
+Audio continuity QA on every delivered file, and on every FFmpeg cut that feeds the composition, before you report delivery. Frame checks sample a few frames; this covers all of the audio, so a cut that lost its audio track cannot pass on its picture alone. List the planned silent windows (end card, dips to black, music-only beds) from the timeline before the scan, not after it.
+
+```bash
+$P $S/av_qa.py {render}.mp4 --planned-tail {end-card-seconds} --expected-duration {planned-seconds} \
+  --transcript {render-transcript}.json --source-transcript {normalized-transcript}.json \
+  --span {source-in}-{source-out} --report {project-dir}/renders/reports/{name}.av-qa.json
+```
+
+Add `--planned START-END` for each other planned silence. Exit 1 is a hard fail: an unmapped silence, a stream length gap over 0.1 s, a duration more than 1 s off plan, or a run of source words missing from the render's transcript. Report the silence list, the stream delta and the duration with numbers in the delivery message. Write the asset manifest (provenance chain, licenses, blockers) in `renders/reports/`. Report file paths, unresolved judgment calls, and each unused b-roll clip with its reason.
 
 Cleanup: after verified delivery, remove only the explicit `{remotionDir}/public/jobs/{project-id}/` staging directory. On failure, report its exact path and clean it before a retry. Never recursively delete `public/` or `~/video-editor/`.
 
