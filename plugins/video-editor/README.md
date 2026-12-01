@@ -4,7 +4,7 @@ Transcript-first video editing driven by Claude Code. Claude transcribes your fo
 
 ## New in 1.3.0
 
-- Audio continuity QA (`av_qa.py`) on every delivered file and every cut clip: audio and video stream lengths, a full silence map where every silence must match a planned window such as the end card, and a check that the clip's transcript still carries every sentence of its source span. It catches a cut that lost audio while the picture looked right.
+- Audio continuity QA (`av_qa.py`) on every delivered file and every cut clip: audio and video stream lengths, a full silence map where every silence must match a planned window such as the end card, and, for each cut clip, a check that its transcript still carries every sentence of its source span. It catches a cut that lost audio while the picture looked right.
 
 ## New in 1.1.0
 

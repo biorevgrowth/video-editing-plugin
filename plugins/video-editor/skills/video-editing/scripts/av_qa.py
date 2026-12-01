@@ -13,9 +13,14 @@ Checks, each reported with numbers:
      silence length, or the file fails. So a natural pause running into the
      end card is tolerated up to that length; a longer overhang fails.
   3. Optional: duration within 1 s of the plan.
-  4. Optional: the file's transcript carries the words of its source span in
-     order. A run of 4 or more source words missing is lost audio. A gap of
-     2 s or more between consecutive words, outside planned windows, fails.
+  4. Optional: no gap of 2 s or more between consecutive words of the file's
+     transcript, outside planned windows. For a cut clip (one continuous span
+     of one source), also check that the transcript carries the words of that
+     span in order; a run of 4 or more source words missing is lost audio. A
+     multi-clip render has no single source span: skip --source-transcript and
+     --span for it, or every removed retake and reordered beat reads as lost.
+
+A file with no audio stream fails (exit 1); it is not a tool error.
 
 Minimum silence length: 1 s for clips, 2 s for files longer than 5 minutes
 (natural pauses in long interviews run up to about 1.75 s).
@@ -217,14 +222,18 @@ def run(args: argparse.Namespace) -> dict:
         checks["streams"] = {"passed": delta <= STREAM_DELTA_MAX, "audioSeconds": streams["audio"],
                              "videoSeconds": streams["video"], "deltaSeconds": delta, "max": STREAM_DELTA_MAX}
 
-    spans = silence_map(path, min_silence, duration)
-    rows = [{"start": a, "end": b, "seconds": round(b - a, 3),
-             "unplannedSeconds": round(unplanned_seconds([a, b], planned), 3)} for a, b in spans]
-    unmapped = [r for r in rows if r["unplannedSeconds"] >= min_silence]
-    checks["silence"] = {"passed": not unmapped, "noiseDb": NOISE_DB, "minSilence": min_silence,
-                         "planned": planned, "silences": rows, "unmapped": unmapped}
-    if planned and not rows:
-        checks["silence"]["warning"] = "planned silences were given but none was detected; check the scan ran"
+    if "audio" not in streams:
+        # No audio track is the failure this gate exists for: a fail (exit 1), not a tool error.
+        checks["silence"] = {"passed": False, "why": "no audio stream; the whole file is silent"}
+    else:
+        spans = silence_map(path, min_silence, duration)
+        rows = [{"start": a, "end": b, "seconds": round(b - a, 3),
+                 "unplannedSeconds": round(unplanned_seconds([a, b], planned), 3)} for a, b in spans]
+        unmapped = [r for r in rows if r["unplannedSeconds"] >= min_silence]
+        checks["silence"] = {"passed": not unmapped, "noiseDb": NOISE_DB, "minSilence": min_silence,
+                             "planned": planned, "silences": rows, "unmapped": unmapped}
+        if planned and not rows:
+            checks["silence"]["warning"] = "planned silences were given but none was detected; check the scan ran"
 
     if args.expected_duration is not None:
         delta = round(abs(duration - args.expected_duration), 3)

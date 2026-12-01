@@ -66,6 +66,16 @@ class FileChecks(unittest.TestCase):
         self.assertFalse(streams["passed"])
         self.assertGreater(streams["deltaSeconds"], 1.5)
 
+    def test_missing_audio_stream_is_a_fail_not_a_tool_error(self) -> None:
+        clip = self.tmp / "noaudio.mp4"
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi",
+                        "-i", "testsrc=size=160x120:rate=30:duration=6",
+                        "-c:v", "libx264", "-pix_fmt", "yuv420p", str(clip)], check=True)
+        report = self.qa(str(clip))
+        self.assertFalse(report["checks"]["streams"]["passed"])
+        self.assertFalse(report["checks"]["silence"]["passed"])
+        self.assertEqual(av_qa.main([str(clip)]), 1)
+
     def test_duration_off_plan_fails(self) -> None:
         clip = self.tmp / "clean.mp4"
         make_clip(clip)
@@ -125,6 +135,38 @@ class FileChecks(unittest.TestCase):
             self.assertEqual(av_qa.main([str(clip)]), 2)
         finally:
             av_qa.subprocess.run = real_run
+
+
+def documented_av_qa_calls() -> list[list[str]]:
+    """Each av_qa.py call in the command docs, joined across `\\` line breaks, as tokens."""
+    commands = Path(__file__).resolve().parents[3] / "commands"
+    calls = []
+    for md in sorted(commands.glob("*.md")):
+        text = md.read_text(encoding="utf-8").replace("\\\n", " ")
+        for line in text.splitlines():
+            if "$S/av_qa.py" in line:
+                calls.append(line.split("$S/av_qa.py", 1)[1].split())
+    return calls
+
+
+class DocContract(unittest.TestCase):
+    def test_docs_document_both_calls(self) -> None:
+        calls = documented_av_qa_calls()
+        self.assertTrue(any("--span" in c for c in calls), "per-clip source-span call missing")
+        self.assertTrue(any("--span" not in c for c in calls), "delivered-file call missing")
+
+    def test_source_span_only_on_single_clips(self) -> None:
+        # A delivered render joins clips, drops retakes and reorders beats: no single source span.
+        for call in documented_av_qa_calls():
+            if "--span" in call or "--source-transcript" in call:
+                self.assertNotIn("{render}", call[0], call)
+
+    def test_documented_flags_parse(self) -> None:
+        for call in documented_av_qa_calls():
+            argv = [t.replace("{", "").replace("}", "") for t in call]
+            argv = ["1-2" if t.endswith("-clip-end") else t for t in argv]
+            argv = ["1" if t.endswith("-seconds") else t for t in argv]
+            av_qa.build_parser().parse_args(argv)
 
 
 class PureChecks(unittest.TestCase):
