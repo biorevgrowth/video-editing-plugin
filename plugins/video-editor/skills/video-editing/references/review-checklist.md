@@ -17,6 +17,7 @@
 - [ ] Room tone changes are acceptable.
 - [ ] Music and effects are licensed, intentional, and mixed below speech.
 - [ ] Final loudness and true peak meet the delivery requirement.
+- [ ] `av_qa.py` passed on every cut clip and every delivered file: audio and video streams within 0.1 s, every silence mapped to a planned window (end card, dip, music bed), no source sentence missing from each cut clip's transcript (the delivered file has no single source span, so it gets the word-hole check only). Silence floor 1 s for clips, 2 s above 5 minutes. An unmapped silence is a hard fail, never a note.
 
 ## Grade
 
