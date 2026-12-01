@@ -170,7 +170,9 @@ def documented_av_qa_calls() -> list[list[str]]:
         text = md.read_text(encoding="utf-8").replace("\\\n", " ")
         for line in text.splitlines():
             if "$S/av_qa.py" in line:
-                calls.append(line.split("$S/av_qa.py", 1)[1].split())
+                # Shell quotes go: the docs quote every path (Step 0a shell contract).
+                tokens = [t.strip("\"'") for t in line.split("$S/av_qa.py", 1)[1].split()]
+                calls.append([t for t in tokens if t])
     return calls
 
 
