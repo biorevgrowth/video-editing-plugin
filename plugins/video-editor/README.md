@@ -2,6 +2,10 @@
 
 Transcript-first video editing driven by Claude Code. Claude transcribes your footage locally, proposes a storyboard you approve before anything is cut, then executes the edit: FFmpeg picture cuts, a graded look you pick, kinetic captions and finishing graphics rendered with Remotion, and measured delivery QA. Everything renders on your machine; your footage never leaves it by default.
 
+## New in 1.3.0
+
+- Audio continuity QA (`av_qa.py`) on every delivered file and every cut clip: audio and video stream lengths, a full silence map where every silence must match a planned window such as the end card, and, for each cut clip, a check that its transcript still carries every sentence of its source span. It catches a cut that lost audio while the picture looked right.
+
 ## New in 1.1.0
 
 - Add storyboard-led b-roll cutaways and convert HLG footage to Rec.709.
