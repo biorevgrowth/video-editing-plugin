@@ -155,16 +155,18 @@ Audio continuity QA on every delivered file, and on every FFmpeg cut that feeds 
 Each FFmpeg cut clip covers one continuous span of one source, so check its transcript against that span:
 
 ```bash
-$P $S/av_qa.py {clip}.mp4 --expected-duration {clip-seconds} \
-  --transcript {clip-transcript}.json --source-transcript {source-normalized-transcript}.json \
-  --span {clip-start}-{clip-end} --report {project-dir}/renders/reports/{clip-name}.av-qa.json
+"$P" "$S/av_qa.py" '{clip}.mp4' --expected-duration {clip-seconds} \
+  --transcript '{clip-transcript}.json' --source-transcript '{source-normalized-transcript}.json' \
+  --span {clip-start}-{clip-end} --report '{project-dir}/renders/reports/{clip-name}.av-qa.json' \
+  --ffmpeg "$FFMPEG" --ffprobe "$FFPROBE"
 ```
 
 The delivered file joins several clips, often from several sources, with retakes removed and beats reordered, so it has no single source span. Run it without `--source-transcript` and `--span`; its transcript is still checked for holes:
 
 ```bash
-$P $S/av_qa.py {render}.mp4 --planned-tail {end-card-seconds} --expected-duration {planned-seconds} \
-  --transcript {render-transcript}.json --report {project-dir}/renders/reports/{name}.av-qa.json
+"$P" "$S/av_qa.py" '{render}.mp4' --planned-tail {end-card-seconds} --expected-duration {planned-seconds} \
+  --transcript '{render-transcript}.json' --report '{project-dir}/renders/reports/{name}.av-qa.json' \
+  --ffmpeg "$FFMPEG" --ffprobe "$FFPROBE"
 ```
 
 Add `--planned START-END` for each other planned silence. Exit 1 is a hard fail: a missing audio stream, an unmapped silence, a stream length gap over 0.1 s, a duration more than 1 s off plan, a 2 s hole between words, or a run of source words missing from a clip's transcript. Exit 2 means a check could not run; fix the cause and re-run, never deliver on it. Report the silence list, the stream delta and the duration with numbers in the delivery message. Write the asset manifest (provenance chain, licenses, blockers) in `renders/reports/`. Report file paths, unresolved judgment calls, and each unused b-roll clip with its reason.

@@ -55,6 +55,39 @@ def documented_calls(name: str) -> list[tuple[str, str, list[str]]]:
     return out
 
 
+def helper_invocations() -> list[tuple[str, str, str]]:
+    """(command_file, script, whole call) for every `$S/<script>.py` call in a
+    produce `bash` block (prose examples are not runs).
+
+    Continuation lines are joined, so flags on later lines count. A helper that
+    falls back to the `ffmpeg` on PATH fails on Windows, where setup records an
+    absolute binary and PATH does not carry it.
+    """
+    out = []
+    md = COMMANDS / "video-produce.md"
+    blocks = re.findall(r"```bash\n(.*?)```", md.read_text(encoding="utf-8"), flags=re.S)
+    for line in "\n".join(blocks).replace("\\\n", " ").splitlines():
+        for match in re.finditer(r"\$S/([a-z_]+\.py)", line):
+            out.append((md.name, match.group(1), line))
+    return out
+
+
+class BinaryPassingDocContractTests(unittest.TestCase):
+    def test_media_helpers_get_the_configured_binaries(self) -> None:
+        calls = helper_invocations()
+        self.assertTrue(calls)
+        for md, script, call in calls:
+            source = (SCRIPTS / script).read_text(encoding="utf-8")
+            for flag, var in (("--ffmpeg", "$FFMPEG"), ("--ffprobe", "$FFPROBE")):
+                if f'"{flag}"' in source:
+                    self.assertIn(f'{flag} "{var}"', call,
+                                  f"{md}: {script} call must pass {flag} \"{var}\": {call.strip()}")
+
+    def test_helper_calls_quote_the_interpreter_and_script(self) -> None:
+        for md, script, call in helper_invocations():
+            self.assertIn(f'"$P" "$S/{script}"', call, f"{md}: unquoted call: {call.strip()}")
+
+
 class VideoProjectDocContractTests(unittest.TestCase):
     def setUp(self) -> None:
         self.parser = video_project.build_parser()

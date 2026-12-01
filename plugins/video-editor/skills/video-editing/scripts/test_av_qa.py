@@ -2,6 +2,7 @@
 """Tests for av_qa.py: synthetic clips with known audio faults."""
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import tempfile
@@ -75,6 +76,24 @@ class FileChecks(unittest.TestCase):
         self.assertFalse(report["checks"]["streams"]["passed"])
         self.assertFalse(report["checks"]["silence"]["passed"])
         self.assertEqual(av_qa.main([str(clip)]), 1)
+
+    def test_configured_binaries_work_without_ffmpeg_on_path(self) -> None:
+        # Windows keeps ffmpeg off PATH; the pipeline passes the configured absolute binaries.
+        clip = self.tmp / "clean.mp4"
+        make_clip(clip)
+        ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
+        saved = os.environ["PATH"]
+        os.environ["PATH"] = str(self.tmp)
+        try:
+            self.assertEqual(av_qa.main([str(clip), "--ffmpeg", ffmpeg, "--ffprobe", ffprobe]), 0)
+            self.assertEqual(av_qa.main([str(clip)]), 2)  # bare names no longer resolve
+        finally:
+            os.environ["PATH"] = saved
+
+    def test_configured_binary_must_be_a_file(self) -> None:
+        clip = self.tmp / "clean.mp4"
+        make_clip(clip)
+        self.assertEqual(av_qa.main([str(clip), "--ffmpeg", str(self.tmp / "nope")]), 2)
 
     def test_duration_off_plan_fails(self) -> None:
         clip = self.tmp / "clean.mp4"
