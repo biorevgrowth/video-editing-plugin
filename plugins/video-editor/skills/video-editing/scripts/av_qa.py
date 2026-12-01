@@ -16,7 +16,9 @@ Checks, each reported with numbers:
   4. Optional: no gap of 2 s or more between consecutive words of the file's
      transcript, outside planned windows. For a cut clip (one continuous span
      of one source), also check that the transcript carries the words of that
-     span in order; a run of 4 or more source words missing is lost audio. A
+     span in order; a run of 4 or more source words missing is lost audio (a
+     run transcribed differently but still spoken, "120" for "one hundred and
+     twenty", is not: its words cover at least half the run's time). A
      multi-clip render has no single source span: skip --source-transcript and
      --span for it, or every removed retake and reordered beat reads as lost.
 
@@ -48,6 +50,7 @@ DURATION_DELTA_MAX = 1.0
 LONG_FORM_SECONDS = 300
 WORD_HOLE_MAX = 2.0
 MISSING_RUN_MAX = 3  # a run of 4+ missing source words fails
+REWORD_TIME_MIN = 0.5  # reworded run whose render words cover under half its time = lost
 
 _SILENCE_START = re.compile(r"silence_start:\s*(-?[\d.]+)")
 _SILENCE_END = re.compile(r"silence_end:\s*(-?[\d.]+)")
@@ -154,14 +157,27 @@ def load_words(path: Path) -> list[dict]:
     return out
 
 
-def missing_runs(source: list[str], rendered: list[str]) -> list[dict]:
-    """Runs of source words absent from the rendered transcript, in order."""
-    a = [_norm(w) for w in source]
-    b = [_norm(w) for w in rendered]
+def missing_runs(source: list[dict], rendered: list[dict]) -> list[dict]:
+    """Runs of source words absent from the rendered transcript, in order.
+
+    A run the render transcribed differently ("one hundred and twenty" as "120")
+    still has its speech: its render words cover at least half the source run's
+    time. Lost audio leaves no speech there, so a reworded run counts as missing
+    only when its render words cover less than that.
+    """
+    a = [_norm(w["text"]) for w in source]
+    b = [_norm(w["text"]) for w in rendered]
     runs = []
-    for tag, i1, i2, _j1, _j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
-        if tag in ("delete", "replace") and (i2 - i1) > MISSING_RUN_MAX:
-            runs.append({"fromWord": i1, "count": i2 - i1, "text": " ".join(source[i1:i2])})
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if tag not in ("delete", "replace") or (i2 - i1) <= MISSING_RUN_MAX:
+            continue
+        if tag == "replace":
+            source_secs = source[i2 - 1]["end"] - source[i1]["start"]
+            render_secs = rendered[j2 - 1]["end"] - rendered[j1]["start"]
+            if render_secs >= REWORD_TIME_MIN * source_secs:
+                continue
+        runs.append({"fromWord": i1, "count": i2 - i1,
+                     "text": " ".join(w["text"] for w in source[i1:i2])})
     return runs
 
 
@@ -249,9 +265,9 @@ def run(args: argparse.Namespace) -> dict:
             result["why"] = "the transcript has no words; a render with no audio reads this way"
         if args.source_transcript and args.span:
             a, b = args.span
-            source = [w["text"] for w in load_words(Path(args.source_transcript))
+            source = [w for w in load_words(Path(args.source_transcript))
                       if w["start"] >= a and w["end"] <= b]
-            runs = missing_runs(source, [w["text"] for w in words])
+            runs = missing_runs(source, words)
             result.update({"sourceWords": len(source), "missingRuns": runs})
             result["passed"] = result["passed"] and not runs and bool(source)
             if not source:

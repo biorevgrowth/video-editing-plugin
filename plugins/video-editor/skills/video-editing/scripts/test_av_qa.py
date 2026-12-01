@@ -137,6 +137,12 @@ class FileChecks(unittest.TestCase):
             av_qa.subprocess.run = real_run
 
 
+def timed(text: str, step: float = 0.3) -> list[dict]:
+    """Words with back-to-back timings, `step` seconds each."""
+    return [{"text": w, "start": round(i * step, 3), "end": round((i + 1) * step, 3)}
+            for i, w in enumerate(text.split())]
+
+
 def documented_av_qa_calls() -> list[list[str]]:
     """Each av_qa.py call in the command docs, joined across `\\` line breaks, as tokens."""
     commands = Path(__file__).resolve().parents[3] / "commands"
@@ -200,13 +206,28 @@ class PureChecks(unittest.TestCase):
         self.assertIsNone(av_qa.stream_seconds({}))
 
     def test_missing_sentence_is_found_but_whisper_wobble_is_not(self) -> None:
-        source = "so number one is obviously go and get checked regularly with your local dentist".split()
-        wobble = "so number one is obviously go and get checked regularly with the local dentist".split()
-        lost = "so number one is with your local dentist".split()
+        source = timed("so number one is obviously go and get checked regularly with your local dentist")
+        wobble = timed("so number one is obviously go and get checked regularly with the local dentist")
+        lost = timed("so number one is with your local dentist")
         self.assertEqual(av_qa.missing_runs(source, wobble), [])
         runs = av_qa.missing_runs(source, lost)
         self.assertEqual(len(runs), 1)
         self.assertEqual(runs[0]["text"], "obviously go and get checked regularly")
+
+    def test_reworded_number_is_not_missing(self) -> None:
+        # Same speech, transcribed as digits: the render word covers the same time.
+        source = timed("it costs one hundred and twenty dollars")
+        render = [{"text": "it", "start": 0.0, "end": 0.3}, {"text": "costs", "start": 0.3, "end": 0.6},
+                  {"text": "120", "start": 0.6, "end": 1.8}, {"text": "dollars", "start": 1.8, "end": 2.1}]
+        self.assertEqual(av_qa.missing_runs(source, render), [])
+
+    def test_lost_audio_with_a_stray_word_is_still_missing(self) -> None:
+        # Four source words (1.2 s) replaced by one 0.2 s word: the speech is gone.
+        source = timed("it costs one hundred and twenty dollars")
+        render = [{"text": "it", "start": 0.0, "end": 0.3}, {"text": "costs", "start": 0.3, "end": 0.6},
+                  {"text": "um", "start": 0.6, "end": 0.8}, {"text": "dollars", "start": 0.8, "end": 1.1}]
+        runs = av_qa.missing_runs(source, render)
+        self.assertEqual([r["text"] for r in runs], ["one hundred and twenty"])
 
     def test_word_holes_respect_planned_windows(self) -> None:
         words = [{"text": "a", "start": 0.0, "end": 1.0}, {"text": "b", "start": 3.5, "end": 4.0},
