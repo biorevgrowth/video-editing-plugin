@@ -1,13 +1,14 @@
 """Local Whisper transcription normalized to the skill's transcript contract.
 
 Decodes audio to 16 kHz mono PCM with FFmpeg and hands Whisper a numpy array,
-so Whisper never needs ffmpeg on PATH. Prefers system ffmpeg; falls back to a
-Remotion compositor directory (--compositor) whose binaries need
-DYLD_LIBRARY_PATH pointed at themselves.
+so Whisper never needs ffmpeg on PATH. Uses --ffmpeg when given, else system
+ffmpeg, else a Remotion compositor directory (--compositor) whose binaries
+need their own directory on the library search path.
 
 Usage:
   python3 transcribe.py SOURCE_MEDIA PROJECT_DIR [--model medium] \
-      [--language en] [--word-list PATH] [--compositor /path/to/@remotion/compositor-*]
+      [--language en] [--word-list PATH] [--ffmpeg /absolute/path/to/ffmpeg] \
+      [--compositor /path/to/@remotion/compositor-*]
 
 Writes, per the transcript contract (references/transcript-contract.md):
   PROJECT_DIR/work/transcripts/raw/<stem>.whisper.json    (unmodified provider output)
@@ -30,26 +31,45 @@ import wave
 from pathlib import Path
 
 
-def resolve_ffmpeg(compositor: str | None) -> tuple[list[str], dict]:
-    """Return (ffmpeg argv prefix, env) preferring system ffmpeg."""
+def resolve_ffmpeg(compositor: str | None,
+                   explicit: str | None = None) -> tuple[list[str], dict]:
+    """Return (ffmpeg argv prefix, env): --ffmpeg, then PATH, then compositor.
+
+    `--ffmpeg` is how the pipeline passes the configured absolute binary, which
+    is what a host without ffmpeg on PATH needs; standalone runs keep resolving
+    it from PATH exactly as before.
+    """
+    if explicit:
+        binary = Path(explicit).expanduser()
+        if not binary.is_file():
+            raise SystemExit(f"--ffmpeg is not a file: {binary}")
+        return [str(binary)], dict(os.environ)
     system = shutil.which("ffmpeg")
     if system:
         return [system], dict(os.environ)
     if compositor:
         comp = Path(compositor).expanduser().resolve()
-        candidate = comp / "ffmpeg"
+        candidate = comp / ("ffmpeg.exe" if sys.platform.startswith("win") else "ffmpeg")
         if candidate.is_file():
-            env = dict(os.environ, DYLD_LIBRARY_PATH=str(comp))
+            # The bundled binary loads its own libraries from beside itself:
+            # DYLD_LIBRARY_PATH on macOS, the DLL search path (PATH) on Windows.
+            if sys.platform.startswith("win"):
+                env = dict(os.environ,
+                           PATH=str(comp) + os.pathsep + os.environ.get("PATH", ""))
+            else:
+                env = dict(os.environ, DYLD_LIBRARY_PATH=str(comp))
             return [str(candidate)], env
     raise SystemExit(
         "No ffmpeg on PATH and no usable --compositor directory. "
-        "Install ffmpeg or pass --compositor pointing at a Remotion "
-        "compositor package (contains ffmpeg + its dylibs)."
+        "Install ffmpeg, pass --ffmpeg with the absolute path of a binary, or "
+        "pass --compositor pointing at a Remotion compositor package "
+        "(contains ffmpeg + its libraries)."
     )
 
 
-def decode_to_pcm(source: Path, wav_path: Path, compositor: str | None) -> None:
-    ffmpeg, env = resolve_ffmpeg(compositor)
+def decode_to_pcm(source: Path, wav_path: Path, compositor: str | None,
+                  ffmpeg_binary: str | None = None) -> None:
+    ffmpeg, env = resolve_ffmpeg(compositor, ffmpeg_binary)
     wav_path.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(
         [*ffmpeg, "-v", "error", "-y", "-i", str(source),
@@ -126,6 +146,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--language", default="en")
     ap.add_argument("--word-list", type=Path,
                     help="Local file with one brand or product term per line")
+    ap.add_argument("--ffmpeg", default=None,
+                    help="Absolute path to the ffmpeg binary to decode with "
+                         "(default: the one on PATH)")
     ap.add_argument("--compositor", default=None,
                     help="Remotion compositor dir with bundled ffmpeg (fallback)")
     args = ap.parse_args(argv)
@@ -142,7 +165,7 @@ def main(argv: list[str] | None = None) -> int:
         d.mkdir(parents=True, exist_ok=True)
 
     wav_path = project / "work" / "transcripts" / "_audio-16k-mono.wav"
-    decode_to_pcm(source, wav_path, args.compositor)
+    decode_to_pcm(source, wav_path, args.compositor, args.ffmpeg)
     audio, sr = load_audio(wav_path)
     duration = len(audio) / sr
     print(f"audio: {duration:.2f}s @ {sr}Hz", flush=True)

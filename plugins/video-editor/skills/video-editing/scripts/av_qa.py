@@ -31,7 +31,7 @@ Usage:
   av_qa.py FILE [--planned 54.6-57.7 ...] [--planned-tail 3.0]
            [--expected-duration 57.63] [--min-silence 1]
            [--transcript FILE.json --source-transcript SRC.json --span 882.78-937.41]
-           [--report report.json]
+           [--report report.json] [--ffmpeg /abs/ffmpeg --ffprobe /abs/ffprobe]
 Exit 0 when every check passes, 1 when any fails, 2 on a usage or tool error.
 """
 from __future__ import annotations
@@ -71,9 +71,9 @@ def stream_seconds(stream: dict) -> float | None:
     return None
 
 
-def probe(path: Path) -> dict:
+def probe(path: Path, ffprobe: str = "ffprobe") -> dict:
     out = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,duration:stream_tags=DURATION",
+        [ffprobe, "-v", "error", "-show_entries", "stream=codec_type,duration:stream_tags=DURATION",
          "-show_entries", "format=duration", "-of", "json", str(path)],
         capture_output=True, text=True, check=True,
     ).stdout
@@ -90,11 +90,12 @@ def default_min_silence(duration: float) -> float:
     return 2.0 if duration > LONG_FORM_SECONDS else 1.0
 
 
-def silence_map(path: Path, min_silence: float, duration: float) -> list[list[float]]:
+def silence_map(path: Path, min_silence: float, duration: float,
+                ffmpeg: str = "ffmpeg") -> list[list[float]]:
     # silencedetect prints at info level; a quieter log level prints nothing and
     # a file with a 9 s gap would read as clean. A failed scan is an error, not "no silence".
     proc = subprocess.run(
-        ["ffmpeg", "-nostdin", "-loglevel", "info", "-i", str(path), "-vn",
+        [ffmpeg, "-nostdin", "-loglevel", "info", "-i", str(path), "-vn",
          "-af", f"silencedetect=noise={NOISE_DB}dB:d={min_silence}", "-f", "null", "-"],
         capture_output=True, text=True,
     )
@@ -212,12 +213,19 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--source-transcript", help="normalized transcript of the source")
     p.add_argument("--span", type=parse_window, help="source span START-END the file was cut from")
     p.add_argument("--report", help="write the JSON report here as well as to stdout")
+    p.add_argument("--ffmpeg", default="ffmpeg",
+                   help="absolute path to ffmpeg (default: the one on PATH)")
+    p.add_argument("--ffprobe", default="ffprobe",
+                   help="absolute path to ffprobe (default: the one on PATH)")
     return p
 
 
 def run(args: argparse.Namespace) -> dict:
     path = Path(args.file)
-    info = probe(path)
+    for flag, binary in (("--ffmpeg", args.ffmpeg), ("--ffprobe", args.ffprobe)):
+        if binary not in ("ffmpeg", "ffprobe") and not Path(binary).is_file():
+            raise QAError(f"{flag} is not a file: {binary}")
+    info = probe(path, args.ffprobe)
     duration = info["duration"]
     min_silence = args.min_silence if args.min_silence is not None else default_min_silence(duration)
     if min_silence <= 0:
@@ -242,7 +250,7 @@ def run(args: argparse.Namespace) -> dict:
         # No audio track is the failure this gate exists for: a fail (exit 1), not a tool error.
         checks["silence"] = {"passed": False, "why": "no audio stream; the whole file is silent"}
     else:
-        spans = silence_map(path, min_silence, duration)
+        spans = silence_map(path, min_silence, duration, args.ffmpeg)
         rows = [{"start": a, "end": b, "seconds": round(b - a, 3),
                  "unplannedSeconds": round(unplanned_seconds([a, b], planned), 3)} for a, b in spans]
         unmapped = [r for r in rows if r["unplannedSeconds"] >= min_silence]

@@ -13,12 +13,46 @@ Grouping rules (proven on a client founder video, 85 pages / 206 words):
 page breaks on sentence end (. ? !), speech gap > --gap-break, --max-words,
 or --max-chars; each page shows from its first word onset to last word end
 + --hold, clamped to the next page's start.
+
+Page grouping is pure arithmetic and runs anywhere. Only the optional
+--render-png fallback touches the host, drawing with the system Arial Bold
+(`caption_font`): macOS's `Arial Bold.ttf` or Windows' `arialbd.ttf`.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
+import sys
 from pathlib import Path
+
+#: The bold face the PNG fallback draws with. Arial Bold ships with both macOS
+#: and Windows, so the fallback needs no download on either host. Windows is
+#: not always installed on C:, so %SystemRoot% is tried before the default.
+MACOS_FONT = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
+WINDOWS_FONT = "C:/Windows/Fonts/arialbd.ttf"
+CAPTION_FONT_SIZE = 42
+
+
+def caption_font() -> str:
+    """The system Arial Bold for the PNG fallback, or an actionable failure."""
+    if sys.platform.startswith("win"):
+        root = os.environ.get("SystemRoot")
+        candidates = [WINDOWS_FONT]
+        if root:
+            windows_root = root.replace("\\", "/").rstrip("/")
+            candidates.insert(0, f"{windows_root}/Fonts/arialbd.ttf")
+    else:
+        candidates = [MACOS_FONT]
+    for candidate in candidates:
+        if Path(candidate).is_file():
+            return candidate
+    raise SystemExit(
+        "The caption PNG fallback needs Arial Bold and found none at: "
+        + ", ".join(candidates)
+        + ". Install Arial (it ships with macOS and Windows), or render "
+        "captions with Remotion instead of --render-png."
+    )
 
 
 def build_pages(words: list[dict], max_words: int = 3, max_chars: int = 18,
@@ -59,8 +93,7 @@ def render_png(pages: list[dict], out_dir: Path, width: int, height: int) -> Non
     plus a manifest, overlay-able with ffmpeg enable=between(t,..)."""
     from PIL import Image, ImageDraw, ImageFont
 
-    font = ImageFont.truetype(
-        "/System/Library/Fonts/Supplemental/Arial Bold.ttf", 42)
+    font = ImageFont.truetype(caption_font(), CAPTION_FONT_SIZE)
     out_dir.mkdir(parents=True, exist_ok=True)
     manifest = []
     baseline_y = int(height * 0.78)

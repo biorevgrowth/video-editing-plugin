@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import captions_pages
 import transcribe
@@ -90,8 +93,70 @@ class NormalizeTests(unittest.TestCase):
             self.assertLessEqual(a["end"], b["start"])
 
 
+class CaptionFontTests(unittest.TestCase):
+    """The caption face per host. Windows is mocked, so this runs on macOS."""
+
+    def test_macos_keeps_the_installed_arial_bold(self) -> None:
+        with patch.object(sys, "platform", "darwin"), \
+                patch.object(Path, "is_file", lambda self: True):
+            self.assertEqual(captions_pages.caption_font(),
+                             captions_pages.MACOS_FONT)
+
+    def test_windows_prefers_the_real_windows_directory(self) -> None:
+        """An install on D: has its fonts on D:, not on the documented C:."""
+        want = "D:/WINDOWS/Fonts/arialbd.ttf"
+        with patch.object(sys, "platform", "win32"), \
+                patch.dict(os.environ, {"SystemRoot": "D:\\WINDOWS"}, clear=True), \
+                patch.object(Path, "is_file", lambda self: True):
+            self.assertEqual(captions_pages.caption_font(), want)
+
+    def test_windows_falls_back_to_the_documented_c_windows_path(self) -> None:
+        for environ in ({}, {"SystemRoot": "D:\\WINDOWS"}):
+            with self.subTest(environ=environ):
+                with patch.object(sys, "platform", "win32"), \
+                        patch.dict(os.environ, environ, clear=True), \
+                        patch.object(
+                            Path, "is_file",
+                            lambda self: self.as_posix() == captions_pages.WINDOWS_FONT):
+                    self.assertEqual(captions_pages.caption_font(),
+                                     captions_pages.WINDOWS_FONT)
+
+    def test_no_font_anywhere_names_every_path_tried_and_the_fix(self) -> None:
+        with patch.object(sys, "platform", "win32"), \
+                patch.dict(os.environ, {"SystemRoot": "C:\\WINDOWS"}, clear=True), \
+                patch.object(Path, "is_file", lambda self: False):
+            with self.assertRaises(SystemExit) as caught:
+                captions_pages.caption_font()
+        message = str(caught.exception)
+        self.assertIn(captions_pages.WINDOWS_FONT, message)
+        self.assertIn("Install Arial", message)
+
+
 @unittest.skipUnless(sys.platform == "darwin", "PNG fallback uses the macOS system font")
 class PngFallbackTests(unittest.TestCase):
+    def test_windows_lookup_renders_from_a_mocked_fonts_directory(self) -> None:
+        """End to end as Windows: only sys.platform and SystemRoot are faked,
+        and the font is a real file in a real (temporary) Fonts directory."""
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as root:
+            windows = Path(root) / "WINDOWS"
+            (windows / "Fonts").mkdir(parents=True)
+            shutil.copyfile(captions_pages.MACOS_FONT,
+                            windows / "Fonts" / "arialbd.ttf")
+            out = Path(root) / "captions"
+            pages = captions_pages.build_pages([w("Caption", 0.25, 0.75)])
+            with patch.object(sys, "platform", "win32"), \
+                    patch.dict(os.environ, {"SystemRoot": str(windows)}, clear=True):
+                self.assertEqual(captions_pages.caption_font(),
+                                 f"{windows.as_posix()}/Fonts/arialbd.ttf")
+                captions_pages.render_png(pages, out, 576, 1024)
+            manifest = json.loads((out / "_captions-manifest.json").read_text())
+            self.assertEqual([page["file"] for page in manifest], ["cap000.png"])
+            with Image.open(out / "cap000.png") as image:
+                self.assertEqual(image.size, (576, 1024))
+                self.assertEqual(image.getchannel("A").getextrema(), (0, 255))
+
     def test_writes_transparent_caption_with_timing(self) -> None:
         from PIL import Image
 

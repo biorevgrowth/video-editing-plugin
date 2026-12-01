@@ -2,6 +2,10 @@
 
 Transcript-first video editing driven by Claude Code. Claude transcribes your footage locally, proposes a storyboard you approve before anything is cut, then executes the edit: FFmpeg picture cuts, a graded look you pick, kinetic captions and finishing graphics rendered with Remotion, and measured delivery QA. Everything renders on your machine; your footage never leaves it by default.
 
+## New in 1.4.0
+
+- Windows 10 (version 1809 or later) and Windows 11 support on x64 PCs, with the same storyboard, grade, music, and delivery checks as on macOS.
+
 ## New in 1.3.0
 
 - Audio continuity QA (`av_qa.py`) on every delivered file and every cut clip: audio and video stream lengths, a full silence map where every silence must match a planned window such as the end card, and, for each cut clip, a check that its transcript still carries every sentence of its source span. It catches a cut that lost audio while the picture looked right.
@@ -38,9 +42,16 @@ Commands from installed plugins are namespaced: type `/video-editor:` and both c
 
 Zip fallback (only if GitHub access is not workable): unzip the delivered archive, then `/plugin marketplace add /path/to/video-editing-plugin`. This is a one-time channel; every update needs a replacement zip.
 
+## Install on Windows
+
+1. Confirm you have Windows 10 (version 1809 or later) or Windows 11 on an x64 PC and about 8 GB free. Check that `winget --version` works in PowerShell. If WinGet is missing, install or update [Microsoft App Installer](https://learn.microsoft.com/en-us/windows/package-manager/winget/#install-winget).
+2. Install [Git for Windows](https://git-scm.com/install/windows) and [native Claude Code](https://code.claude.com/docs/en/setup#install-on-native-windows). Launch Claude Code from Git Bash so it can use its Bash tool.
+3. Verify GitHub access as described above, then run the three plugin commands in [Install](#install). Approve the FFmpeg, Python, and Node LTS installs when prompted. If an installer changes PATH and setup cannot find the tool, reopen Git Bash and Claude Code, then rerun `/video-editor:video-setup`.
+4. When setup reports PASS, make your first edit. A footage path with spaces needs quotes, for example `/video-editor:video-produce your-brand "C:/Users/Jamie/Videos/First edit"`.
+
 ## Requirements
 
-- macOS (Linux and Windows are not supported in v1)
+- macOS or Windows 10/11 on x64 (see Windows version and shell requirements above)
 - About 8 GB free disk: the Whisper `medium` transcription model (about 1.5 GB), the Remotion runtime, and working render space
 - A GitHub account with access to this repository
 - Setup installs the remaining approved dependencies (ffmpeg, an isolated Python environment, Node, the official Remotion best-practices skill)
