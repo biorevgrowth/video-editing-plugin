@@ -6,7 +6,7 @@ description: "One-command environment setup and runtime sync for the video-edito
 
 Idempotent environment setup. Run once after installing the plugin and again after every plugin update. Ask the user before every installation and every model download. Never claim PASS for a component without running its check in this session.
 
-Supported hosts: macOS, and Windows 10/11 x64 run from Git Bash. Detect the platform FIRST. On any other platform, stop with an unsupported-host report; do not attempt Linux package commands.
+Supported hosts: macOS (Apple Silicon or Intel), and Windows 10/11 x64 run from Git Bash. Detect the platform FIRST. On any other platform, stop with an unsupported-host report; do not attempt Linux package commands.
 
 Work through the components in order. Record every resolved value for the final config write.
 
@@ -57,12 +57,22 @@ where.exe python.exe 2>/dev/null | tr -d '\r' | grep -iv '\\WindowsApps\\'
 
 ## 2. Python environment (isolated, pinned)
 
-**macOS.** Require Python 3.10 or newer. Create or reuse the virtual environment at `~/video-editor/venv`:
+**macOS.** Require Python 3.10 or newer. Two pin files exist, and `pin_set.py` names the one an interpreter takes: `requirements.txt` on Apple Silicon, `requirements-macos-intel.txt` for an x86_64 interpreter (an Intel Mac). The Intel file needs Python 3.10, 3.11 or 3.12, because its torch build has no wheel for any other version. Ask the host interpreter first, before any venv exists:
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/video-editing/scripts/pin_set.py"   # prints the pin file, or exits 2 with the reason
+```
+
+Exit 2 means this is an x86_64 Python outside 3.10 to 3.12: offer `brew install python@3.12`, then use `python3.12` in place of `python3` below. If `~/video-editor/venv` already exists, add `--clear` to the `venv` line as well: a venv keeps the Python that first built it, so building over it with another version changes nothing. Never edit a pin to fit the interpreter. Then create or reuse the virtual environment at `~/video-editor/venv`, and let the venv's own interpreter choose the file it installs:
 
 ```bash
 python3 -m venv ~/video-editor/venv
-~/video-editor/venv/bin/python -m pip install -r "${CLAUDE_PLUGIN_ROOT}/requirements.txt"
+REQ=$(~/video-editor/venv/bin/python "${CLAUDE_PLUGIN_ROOT}/skills/video-editing/scripts/pin_set.py") || exit 2
+echo "pins: $REQ"
+~/video-editor/venv/bin/python -m pip install -r "${CLAUDE_PLUGIN_ROOT}/$REQ"
 ```
+
+If the second line exits 2, a reused venv was built by a Python the pins cannot take: rebuild it with the interpreter named in the message (`python3.12 -m venv --clear ~/video-editor/venv`) and rerun the block. The `pins:` line is the file that was installed; record it for the report.
 
 The venv's absolute python path becomes the config's `python` value. Check the caption PNG fallback dependency with `~/video-editor/venv/bin/python -c 'from PIL import Image, ImageDraw, ImageFont'`.
 
@@ -230,4 +240,4 @@ It prints the config path it wrote. Add `--print-only` to inspect the object wit
 
 ## 9. Report
 
-End with a PASS/FAIL table, one row per component above, and name the host the gate returned. Every FAIL row carries the exact next command that fixes it. State where the config was written and remind the user: rerunning this command is always safe; it never touches the music library and only replaces the runtime after a passing smoke test.
+End with a PASS/FAIL table, one row per component above, and name the host the gate returned and, on macOS, the pin file installed. Every FAIL row carries the exact next command that fixes it. State where the config was written and remind the user: rerunning this command is always safe; it never touches the music library and only replaces the runtime after a passing smoke test.

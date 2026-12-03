@@ -1,6 +1,7 @@
 # Pinned Python environment for the video-editor plugin.
 # Installed by /video-editor:video-setup into ~/video-editor/venv (Python 3.10+).
 # These are the exact versions the pipeline was tested with.
+# Intel Macs install requirements-macos-intel.txt instead; pin_set.py chooses.
 openai-whisper==20250625
 torch==2.13.0
 numpy==2.4.6
