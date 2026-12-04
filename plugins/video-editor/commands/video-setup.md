@@ -63,7 +63,7 @@ where.exe python.exe 2>/dev/null | tr -d '\r' | grep -iv '\\WindowsApps\\'
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/video-editing/scripts/pin_set.py"   # prints the pin file, or exits 2 with the reason
 ```
 
-Exit 2 means this is an x86_64 Python outside 3.10 to 3.12: offer `brew install python@3.12`, then use `python3.12` in place of `python3` below. Only after that exit 2, and only if `~/video-editor/venv` already exists, ask the user, then add `--clear` to the `venv` line: a venv keeps the Python that first built it, so building over it with another version changes nothing, and `--clear` empties it first. On every other run leave `--clear` off so a working venv is reused. Never edit a pin to fit the interpreter. Then create or reuse the virtual environment at `~/video-editor/venv`, and let the venv's own interpreter choose the file it installs:
+Exit 2 means this is an x86_64 Python outside 3.10 to 3.12. If `python3.12` is already installed (`command -v python3.12`), use it in place of `python3` below; if not, offer `brew install python@3.12` first. Only after that exit 2, and only if `~/video-editor/venv` already exists, ask the user, then add `--clear` to the `venv` line: a venv keeps the Python that first built it, so building over it with another version changes nothing, and `--clear` empties it first. On every other run leave `--clear` off so a working venv is reused. Never edit a pin to fit the interpreter. Then create or reuse the virtual environment at `~/video-editor/venv`, and let the venv's own interpreter choose the file it installs:
 
 ```bash
 python3 -m venv ~/video-editor/venv
