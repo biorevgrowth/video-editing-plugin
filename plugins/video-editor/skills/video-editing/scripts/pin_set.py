@@ -38,8 +38,8 @@ def choose(system: str, machine: str, version: tuple) -> str:
         raise UnsupportedInterpreter(
             f"pin_set: this is an Intel (x86_64) Python {found}. The Intel Mac pins "
             "need Python 3.10, 3.11 or 3.12, because their torch build has no wheel "
-            "for any other version. Install one (brew install python@3.12) and build "
-            "the venv with it: python3.12 -m venv --clear ~/video-editor/venv"
+            "for any other version. Use one of those for the venv: python3.12 if it "
+            "is installed, or install it first (brew install python@3.12)."
         )
     return INTEL_MAC
 

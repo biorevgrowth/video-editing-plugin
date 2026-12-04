@@ -70,6 +70,14 @@ class ChoiceTests(unittest.TestCase):
         self.assertIn("3.13", str(caught.exception))
         self.assertIn("3.12", str(caught.exception))
 
+    def test_a_refusal_never_tells_the_user_to_empty_the_venv(self) -> None:
+        # The host Python is refused on every rerun of an Intel Mac whose
+        # default Python is too new, including when a good 3.12 venv exists.
+        # A message that says "--clear" there would wipe that working venv.
+        with self.assertRaises(pin_set.UnsupportedInterpreter) as caught:
+            pin_set.choose("Darwin", "x86_64", (3, 13))
+        self.assertNotIn("--clear", str(caught.exception))
+
     def test_intel_mac_python_older_than_the_pins_is_refused(self) -> None:
         with self.assertRaises(pin_set.UnsupportedInterpreter):
             pin_set.choose("Darwin", "x86_64", (3, 9))
@@ -158,8 +166,14 @@ class MacosVenvBlockTests(unittest.TestCase):
     is a stand-in that answers the pin_set.py call and records any pip call.
     """
 
-    def run_block(self, answer: str | None) -> tuple[subprocess.CompletedProcess, str]:
-        """answer: the pin file the venv's interpreter names, or None to refuse."""
+    def run_block(self, answer: str | None) -> tuple[subprocess.CompletedProcess, dict[str, str]]:
+        """Run the block; answer is the pin file the venv's interpreter names, or None to refuse.
+
+        Returns the finished process and what each stand-in was called with.
+        The environment holds only HOME, PATH and CLAUDE_PLUGIN_ROOT, and PATH
+        holds only the stand-ins and the system directories, so a command the
+        block gains later fails here instead of running on the developer's Mac.
+        """
         doc = SETUP_DOC.read_text(encoding="utf-8")
         blocks = [b for b in re.findall(r"```bash\n(.*?)```", doc, flags=re.S) if "REQ=$(" in b]
         self.assertEqual(len(blocks), 1, "expected one macOS venv block that sets REQ")
@@ -169,12 +183,16 @@ class MacosVenvBlockTests(unittest.TestCase):
             venv_bin = Path(home) / "video-editor" / "venv" / "bin"
             tools.mkdir()
             venv_bin.mkdir(parents=True)
-            (tools / "python3").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            # `python3 -m venv ...` builds nothing: the stand-in venv is already there.
+            (tools / "python3").write_text(
+                '#!/bin/sh\necho "$@" >> "$HOME/host-calls.txt"\n', encoding="utf-8")
+            # The venv's python answers only the pin_set.py call and a pip call.
             (venv_bin / "python").write_text(
                 "#!/bin/sh\n"
                 'case "$1" in\n'
                 '-m) echo "$@" >> "$HOME/pip-calls.txt" ;;\n'
-                f"*) {reply} ;;\n"
+                f"/plugin/skills/video-editing/scripts/pin_set.py) {reply} ;;\n"
+                '*) echo "unexpected call: $*" >&2; exit 99 ;;\n'
                 "esac\n",
                 encoding="utf-8",
             )
@@ -182,19 +200,21 @@ class MacosVenvBlockTests(unittest.TestCase):
             (venv_bin / "python").chmod(0o755)
             result = subprocess.run(
                 [BASH, "-c", blocks[0]],
-                env={**os.environ, "HOME": home, "CLAUDE_PLUGIN_ROOT": "/plugin",
-                     "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"},
+                env={"HOME": home, "CLAUDE_PLUGIN_ROOT": "/plugin", "PATH": f"{tools}:/usr/bin:/bin"},
                 capture_output=True, text=True, check=False,
             )
-            calls = Path(home) / "pip-calls.txt"
-            return result, calls.read_text(encoding="utf-8") if calls.exists() else ""
+            calls = {}
+            for name in ("host-calls.txt", "pip-calls.txt"):
+                log = Path(home) / name
+                calls[name] = log.read_text(encoding="utf-8").strip() if log.exists() else ""
+            return result, calls
 
     def test_a_refused_interpreter_stops_before_pip(self) -> None:
         # Without the stop, a refusal leaves $REQ empty and pip is handed the
         # plugin directory as its requirements file.
-        result, pip_calls = self.run_block(None)
+        result, calls = self.run_block(None)
         self.assertEqual(result.returncode, 2, result.stderr)
-        self.assertEqual(pip_calls, "")
+        self.assertEqual(calls["pip-calls.txt"], "")
         self.assertNotIn("pins:", result.stdout)
 
     def test_the_chosen_file_is_named_and_installed(self) -> None:
@@ -204,10 +224,19 @@ class MacosVenvBlockTests(unittest.TestCase):
         # the report has to name it.
         for name in (MAIN, INTEL):
             with self.subTest(name=name):
-                result, pip_calls = self.run_block(name)
+                result, calls = self.run_block(name)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn(f"pins: {name}", result.stdout.splitlines())
-                self.assertEqual(pip_calls.strip(), f"-m pip install -r /plugin/{name}")
+                pip = calls["pip-calls.txt"].split()
+                self.assertEqual(pip[:3], ["-m", "pip", "install"], pip)
+                self.assertEqual(pip[pip.index("-r") + 1], f"/plugin/{name}")
+
+    def test_the_block_never_empties_the_venv_on_its_own(self) -> None:
+        # The block runs on every setup, including reruns over a working venv.
+        # `--clear` belongs only to the rebuild a refusal asks for.
+        _, calls = self.run_block(MAIN)
+        self.assertIn("-m venv", calls["host-calls.txt"])
+        self.assertNotIn("--clear", calls["host-calls.txt"])
 
 
 if __name__ == "__main__":

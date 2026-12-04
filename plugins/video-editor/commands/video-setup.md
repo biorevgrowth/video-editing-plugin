@@ -63,7 +63,7 @@ where.exe python.exe 2>/dev/null | tr -d '\r' | grep -iv '\\WindowsApps\\'
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/video-editing/scripts/pin_set.py"   # prints the pin file, or exits 2 with the reason
 ```
 
-Exit 2 means this is an x86_64 Python outside 3.10 to 3.12. If `python3.12` is already installed (`command -v python3.12`), use it in place of `python3` below; if not, offer `brew install python@3.12` first. Only after that exit 2, and only if `~/video-editor/venv` already exists, ask the user, then add `--clear` to the `venv` line: a venv keeps the Python that first built it, so building over it with another version changes nothing, and `--clear` empties it first. On every other run leave `--clear` off so a working venv is reused. Never edit a pin to fit the interpreter. Then create or reuse the virtual environment at `~/video-editor/venv`, and let the venv's own interpreter choose the file it installs:
+Exit 2 means this is an x86_64 Python outside 3.10 to 3.12. If `python3.12` is already installed (`command -v python3.12`), use it in place of `python3` below; if not, offer `brew install python@3.12` first. This exit 2 is about the host Python only and repeats on every rerun, so it is never a reason to empty the venv: do not add `--clear` here. Never edit a pin to fit the interpreter. Then create or reuse the virtual environment at `~/video-editor/venv`, and let the venv's own interpreter choose the file it installs:
 
 ```bash
 python3 -m venv ~/video-editor/venv
@@ -72,7 +72,7 @@ echo "pins: $REQ"
 ~/video-editor/venv/bin/python -m pip install -r "${CLAUDE_PLUGIN_ROOT}/$REQ"
 ```
 
-If the second line exits 2, a reused venv was built by a Python the pins cannot take: ask the user, rebuild it with the interpreter named in the message (`python3.12 -m venv --clear ~/video-editor/venv`) and rerun the block. The `pins:` line names the file chosen; once pip has succeeded, record it for the report.
+If the second line exits 2 with the `pin_set:` reason, the venv itself runs a Python the pins cannot take. A venv keeps the Python that first built it, so building over it with another version changes nothing. This is the only case for `--clear`: ask the user, rebuild with `python3.12 -m venv --clear ~/video-editor/venv`, and rerun the block. The `pins:` line names the file chosen; once pip has succeeded, record it for the report.
 
 The venv's absolute python path becomes the config's `python` value. Check the caption PNG fallback dependency with `~/video-editor/venv/bin/python -c 'from PIL import Image, ImageDraw, ImageFont'`.
 
