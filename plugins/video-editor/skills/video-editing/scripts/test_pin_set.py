@@ -8,9 +8,12 @@ from __future__ import annotations
 
 import contextlib
 import io
+import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -23,6 +26,7 @@ SETUP_DOC = PLUGIN / "commands" / "video-setup.md"
 
 MAIN = "requirements.txt"
 INTEL = "requirements-macos-intel.txt"
+BASH = shutil.which("bash")
 
 
 def pinned(name: str) -> dict[str, str]:
@@ -143,27 +147,67 @@ class SetupDocContractTests(unittest.TestCase):
         for path in paths:
             self.assertTrue((PLUGIN / path).is_file(), path)
 
-    def test_macos_install_takes_the_chosen_file_not_a_fixed_one(self) -> None:
-        # The regression this guards: the macOS venv installing requirements.txt
-        # whatever the chip, which is what fails on an Intel Mac.
-        self.assertNotRegex(
-            self.doc, r'venv/bin/python -m pip install -r "\$\{CLAUDE_PLUGIN_ROOT\}/requirements\.txt"'
-        )
-        self.assertRegex(
-            self.doc, r'venv/bin/python -m pip install -r "\$\{CLAUDE_PLUGIN_ROOT\}/\$REQ"'
-        )
+
+
+@unittest.skipIf(sys.platform == "win32" or not BASH, "runs the macOS shell block; needs bash")
+class MacosVenvBlockTests(unittest.TestCase):
+    """Run the setup command's macOS venv block itself, with stand-in interpreters.
+
+    The block is what an agent pastes into a shell, so it is executed as
+    written. `python3` is a stand-in that builds nothing, and the venv's python
+    is a stand-in that answers the pin_set.py call and records any pip call.
+    """
+
+    def run_block(self, answer: str | None) -> tuple[subprocess.CompletedProcess, str]:
+        """answer: the pin file the venv's interpreter names, or None to refuse."""
+        doc = SETUP_DOC.read_text(encoding="utf-8")
+        blocks = [b for b in re.findall(r"```bash\n(.*?)```", doc, flags=re.S) if "REQ=$(" in b]
+        self.assertEqual(len(blocks), 1, "expected one macOS venv block that sets REQ")
+        reply = f'echo "{answer}"' if answer else 'echo "pin_set: refused" >&2; exit 2'
+        with tempfile.TemporaryDirectory() as home:
+            tools = Path(home) / "tools"
+            venv_bin = Path(home) / "video-editor" / "venv" / "bin"
+            tools.mkdir()
+            venv_bin.mkdir(parents=True)
+            (tools / "python3").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            (venv_bin / "python").write_text(
+                "#!/bin/sh\n"
+                'case "$1" in\n'
+                '-m) echo "$@" >> "$HOME/pip-calls.txt" ;;\n'
+                f"*) {reply} ;;\n"
+                "esac\n",
+                encoding="utf-8",
+            )
+            (tools / "python3").chmod(0o755)
+            (venv_bin / "python").chmod(0o755)
+            result = subprocess.run(
+                [BASH, "-c", blocks[0]],
+                env={**os.environ, "HOME": home, "CLAUDE_PLUGIN_ROOT": "/plugin",
+                     "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"},
+                capture_output=True, text=True, check=False,
+            )
+            calls = Path(home) / "pip-calls.txt"
+            return result, calls.read_text(encoding="utf-8") if calls.exists() else ""
 
     def test_a_refused_interpreter_stops_before_pip(self) -> None:
         # Without the stop, a refusal leaves $REQ empty and pip is handed the
         # plugin directory as its requirements file.
-        line = next(l for l in self.doc.splitlines() if l.startswith("REQ=$("))
-        self.assertIn("pin_set.py", line)
-        self.assertTrue(line.rstrip().endswith("|| exit 2"), line)
+        result, pip_calls = self.run_block(None)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(pip_calls, "")
+        self.assertNotIn("pins:", result.stdout)
 
-    def test_the_installed_pin_file_is_printed_for_the_report(self) -> None:
-        # Shell variables do not outlive a tool call: the report can only name
-        # the pin file if the block prints it.
-        self.assertIn('echo "pins: $REQ"', self.doc)
+    def test_the_chosen_file_is_named_and_installed(self) -> None:
+        # The regression this guards: the macOS venv installing requirements.txt
+        # whatever the chip, which is what fails on an Intel Mac. The file is
+        # also printed, because shell variables do not outlive a tool call and
+        # the report has to name it.
+        for name in (MAIN, INTEL):
+            with self.subTest(name=name):
+                result, pip_calls = self.run_block(name)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f"pins: {name}", result.stdout.splitlines())
+                self.assertEqual(pip_calls.strip(), f"-m pip install -r /plugin/{name}")
 
 
 if __name__ == "__main__":
