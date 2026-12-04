@@ -186,6 +186,7 @@ jobs:
             -vf "crop=576:200:0:730,signalstats,metadata=print:file=-" -f null - \
             | sed -n 's/^lavfi.signalstats.YMAX=//p')
           echo "caption band brightest pixel: $YMAX"
+          test -n "$YMAX"
           test "$YMAX" -ge 180
 
       - uses: actions/upload-artifact@v7
@@ -224,24 +225,26 @@ jobs:
             grep -q "Intel Mac pins need Python 3.10, 3.11 or 3.12" reason.txt
           done
 
-      - name: The fix the setup command gives (brew python@3.12, rebuild with --clear)
-        env:
-          PINS: ${{ github.workspace }}/plugins/video-editor/skills/video-editing/scripts/pin_set.py
+      - name: Recovery as video-setup section 2 gives it (installed python3.12, leftover venv)
         run: |
+          PINS="$PLUGIN/skills/video-editing/scripts/pin_set.py"
           refused() {
+            # Exit 2 alone proves nothing: Python also exits 2 when it cannot
+            # open a script. The reason text has to be pin_set's own.
             set +e
-            "$1" "$PINS" >/dev/null 2>&1
+            "$1" "$PINS" >/dev/null 2>"$RUNNER_TEMP/reason.txt"
             CODE=$?
             set -e
+            cat "$RUNNER_TEMP/reason.txt"
             test "$CODE" = 2
+            grep -q "Intel Mac pins need Python 3.10, 3.11 or 3.12" "$RUNNER_TEMP/reason.txt"
           }
           # A venv left behind by the refused Python, as after a failed setup.
           python3 -m venv --without-pip ~/video-editor/venv
           refused ~/video-editor/venv/bin/python
 
-          # The runner image ships its own Python files in /usr/local/bin, which can
-          # make Homebrew's link step fail on this image; relink in that case.
-          time brew install python@3.12 || brew link --overwrite python@3.12
+          # The doc's first choice: a python3.12 that is already installed.
+          # This image has one, so no install is needed here.
           command -v python3.12
           python3.12 -c 'import platform, sys; print(sys.version); assert platform.machine() == "x86_64"; assert sys.version_info[:2] == (3, 12)'
           test "$(python3.12 "$PINS")" = requirements-macos-intel.txt
@@ -256,3 +259,20 @@ jobs:
           echo "pins: $REQ"
           test "$REQ" = requirements-macos-intel.txt
           test "$(~/video-editor/venv/bin/python -c 'import sys; print("%d.%d" % sys.version_info[:2])')" = "3.12"
+
+          # A later setup run over the now-good venv: reused as it is, no --clear.
+          python3.12 -m venv ~/video-editor/venv
+          test "$(~/video-editor/venv/bin/python "$PINS")" = requirements-macos-intel.txt
+          ~/video-editor/venv/bin/python -m pip --version
+
+      - name: Homebrew still installs Python 3.12 on an Intel Mac (the doc's second choice)
+        run: |
+          PINS="$PLUGIN/skills/video-editing/scripts/pin_set.py"
+          # --skip-link: this image already has a python.org 3.12 in /usr/local/bin,
+          # and linking over it fails. The freshly installed copy is run from its
+          # own folder instead.
+          time brew install --skip-link python@3.12
+          KEG_PY=$(ls "$(brew --cellar python@3.12)"/*/bin/python3.12 | head -1)
+          echo "$KEG_PY"
+          "$KEG_PY" -c 'import platform, sys; print(sys.version); assert platform.machine() == "x86_64"; assert sys.version_info[:2] == (3, 12)'
+          test "$("$KEG_PY" "$PINS")" = requirements-macos-intel.txt
