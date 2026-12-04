@@ -2,6 +2,10 @@
 
 Transcript-first video editing driven by Claude Code. Claude transcribes your footage locally, proposes a storyboard you approve before anything is cut, then executes the edit: FFmpeg picture cuts, a graded look you pick, kinetic captions and finishing graphics rendered with Remotion, and measured delivery QA. Everything renders on your machine; your footage never leaves it by default.
 
+## New in 1.5.0
+
+- Intel Macs: setup installs a separate set of pinned Python packages on an Intel Mac (torch 2.2.2, numba 0.62.1, numpy 1.26.4), because the newer builds are published for Apple Silicon only. An Intel Mac needs Python 3.10, 3.11 or 3.12; setup offers 3.12 when it is missing.
+
 ## New in 1.4.0
 
 - Windows 10 (version 1809 or later) and Windows 11 support on x64 PCs, with the same storyboard, grade, music, and delivery checks as on macOS.
@@ -51,7 +55,8 @@ Zip fallback (only if GitHub access is not workable): unzip the delivered archiv
 
 ## Requirements
 
-- macOS or Windows 10/11 on x64 (see Windows version and shell requirements above)
+- macOS on Apple Silicon or Intel, or Windows 10/11 on x64 (see Windows version and shell requirements above)
+- On an Intel Mac, Python 3.10, 3.11 or 3.12 (setup offers to install 3.12)
 - About 8 GB free disk: the Whisper `medium` transcription model (about 1.5 GB), the Remotion runtime, and working render space
 - A GitHub account with access to this repository
 - Setup installs the remaining approved dependencies (ffmpeg, an isolated Python environment, Node, the official Remotion best-practices skill)

@@ -1,0 +1,278 @@
+name: Intel Mac check
+
+# Runs the video-editor setup path on a real Intel Mac (x86_64), which no
+# Apple Silicon machine can do. It installs the Intel pin set the way
+# /video-editor:video-setup does, runs the test suite, transcribes the
+# known-speech fixture and renders the Remotion smoke still.
+#
+# Triggers: a push to the Intel pin set branch, or by hand before a release.
+# Once that branch is merged and deleted, only the by-hand trigger is left.
+
+on:
+  push:
+    branches: [feat/macos-intel-pins]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: intel-mac-check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PLUGIN: ${{ github.workspace }}/plugins/video-editor
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_INSTALL_CLEANUP: "1"
+
+jobs:
+  python:
+    name: Pins, suite, transcription (Python ${{ matrix.python }})
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          architecture: x64
+
+      - name: Host gate
+        run: |
+          uname -m
+          sw_vers
+          test "$(uname -m)" = x86_64
+          test "$(bash "$PLUGIN/scripts/host-check.sh")" = macos
+
+      - name: ffmpeg (video-setup section 1)
+        run: |
+          time brew install ffmpeg
+          ffmpeg -version | head -1
+          ffprobe -version | head -1
+
+      - name: Python environment (video-setup section 2, macOS branch)
+        env:
+          WANT_PYTHON: ${{ matrix.python }}
+        run: |
+          python3 --version
+          test "$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')" = "$WANT_PYTHON"
+          python3 "$PLUGIN/skills/video-editing/scripts/pin_set.py"
+          python3 -m venv ~/video-editor/venv
+          REQ=$(~/video-editor/venv/bin/python "$PLUGIN/skills/video-editing/scripts/pin_set.py") || exit 2
+          echo "pins: $REQ"
+          test "$REQ" = requirements-macos-intel.txt
+          time ~/video-editor/venv/bin/python -m pip install -r "$PLUGIN/$REQ"
+          ~/video-editor/venv/bin/python -c 'from PIL import Image, ImageDraw, ImageFont'
+          test "$(~/video-editor/venv/bin/python -c 'import sys; print("%d.%d" % sys.version_info[:2])')" = "$WANT_PYTHON"
+
+      - name: Installed versions and chip
+        run: |
+          ~/video-editor/venv/bin/python - <<'EOF'
+          import platform
+          import llvmlite, numba, numpy, PIL, tiktoken, torch
+          print("python", platform.python_version(), platform.machine())
+          print("torch", torch.__version__, "numpy", numpy.__version__, "numba", numba.__version__,
+                "llvmlite", llvmlite.__version__, "tiktoken", tiktoken.__version__, "Pillow", PIL.__version__)
+          assert platform.machine() == "x86_64", platform.machine()
+          assert torch.__version__.startswith("2.2.2"), torch.__version__
+          assert numpy.__version__ == "1.26.4", numpy.__version__
+          assert numba.__version__ == "0.62.1", numba.__version__
+          EOF
+
+      - name: Plugin test suite
+        run: |
+          # jsonschema is not a pin; two tests skip without it, and a skipped
+          # test would prove nothing here.
+          ~/video-editor/venv/bin/python -m pip install --quiet pytest jsonschema
+          cd "$PLUGIN/skills/video-editing/scripts"
+          set -o pipefail
+          ~/video-editor/venv/bin/python -m pytest -q -rs | tee "$RUNNER_TEMP/suite.txt"
+          if grep -q "skipped" "$RUNNER_TEMP/suite.txt"; then echo "a test was skipped"; exit 1; fi
+
+      - name: Known-speech transcription, medium model (video-setup section 3)
+        run: |
+          ~/video-editor/venv/bin/python - <<'EOF'
+          import os, re, time
+          import whisper
+          start = time.time()
+          model = whisper.load_model("medium")
+          loaded = time.time()
+          fixture = os.path.join(os.environ["PLUGIN"], "templates", "fixtures", "known-speech.wav")
+          text = model.transcribe(fixture)["text"].strip()
+          done = time.time()
+          print("transcript:", repr(text))
+          print("model download and load: %.1f s, transcription: %.1f s" % (loaded - start, done - loaded))
+          words = re.sub(r"[^a-z ]", "", text.lower()).split()
+          assert words == "the quick brown fox jumps over the lazy dog".split(), words
+          EOF
+
+      - name: The plugin's transcribe.py (word timestamps)
+        run: |
+          OUT="$RUNNER_TEMP/transcribe-out"
+          mkdir -p "$OUT"
+          ~/video-editor/venv/bin/python "$PLUGIN/skills/video-editing/scripts/transcribe.py" \
+            "$PLUGIN/templates/fixtures/known-speech.wav" "$OUT" \
+            --model medium --ffmpeg "$(command -v ffmpeg)"
+          ~/video-editor/venv/bin/python - "$OUT/work/transcripts/normalized/known-speech.json" <<'EOF'
+          import json, re, sys
+          data = json.load(open(sys.argv[1], encoding="utf-8"))
+          words = [w for s in data.get("segments", []) for w in s.get("words", [])] or data.get("words", [])
+          print("text:", repr(data["text"]), "| word timestamps:", len(words))
+          spoken = re.sub(r"[^a-z ]", "", data["text"].lower()).split()
+          assert spoken == "the quick brown fox jumps over the lazy dog".split(), spoken
+          assert len(words) == 9, len(words)
+          EOF
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: transcript-python-${{ matrix.python }}
+          path: ${{ runner.temp }}/transcribe-out/work/transcripts
+          if-no-files-found: warn
+
+  remotion:
+    name: Remotion runtime and smoke still
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: plugins/video-editor/templates/remotion-finish
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: ffmpeg (video-setup section 1)
+        run: |
+          time brew install ffmpeg
+          ffmpeg -version | head -1
+          ffprobe -version | head -1
+
+      - name: Locked install (video-setup section 6, step 3)
+        run: |
+          uname -m
+          node --version
+          npm --version
+          npm ci
+          test -f node_modules/@remotion/compositor-darwin-x64/package.json
+          test -f node_modules/@esbuild/darwin-x64/package.json
+          file node_modules/@remotion/compositor-darwin-x64/remotion | grep x86_64
+
+      - name: Smoke still (video-setup section 6, step 5)
+        run: |
+          mkdir -p public/jobs/setup-smoke
+          ffmpeg -y -f lavfi -i "color=c=0x1a2633:s=576x1024:d=10:r=30" \
+                 -f lavfi -i "sine=frequency=220:duration=10" \
+                 -c:v libx264 -pix_fmt yuv420p -c:a aac public/jobs/setup-smoke/base.mp4
+          node_modules/.bin/remotion still src/index.ts video-finish check.png --frame=45 \
+            --props=fixtures/smoke-props.json
+          test -s check.png
+          file check.png
+          # A blank frame would also be a PNG: the caption band must hold
+          # bright text. Its brightest pixel is 235 with the caption drawn and
+          # 47 on the bare background.
+          YMAX=$(ffmpeg -v error -i check.png \
+            -vf "crop=576:200:0:730,signalstats,metadata=print:file=-" -f null - \
+            | sed -n 's/^lavfi.signalstats.YMAX=//p')
+          echo "caption band brightest pixel: $YMAX"
+          test -n "$YMAX"
+          test "$YMAX" -ge 180
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: remotion-smoke-still
+          path: plugins/video-editor/templates/remotion-finish/check.png
+          if-no-files-found: warn
+
+  refusal:
+    name: Unsupported Pythons are refused, and the fix works
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          architecture: x64
+
+      - name: Python 3.13 and the system Python both exit 2 with the reason
+        run: |
+          test "$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')" = "3.13"
+          for PY in python3 /usr/bin/python3; do
+            "$PY" --version
+            set +e
+            OUT=$("$PY" "$PLUGIN/skills/video-editing/scripts/pin_set.py" 2>reason.txt)
+            CODE=$?
+            set -e
+            cat reason.txt
+            test "$CODE" = 2
+            test -z "$OUT"
+            grep -q "Intel Mac pins need Python 3.10, 3.11 or 3.12" reason.txt
+          done
+
+      - name: Recovery as video-setup section 2 gives it (installed python3.12, leftover venv)
+        run: |
+          PINS="$PLUGIN/skills/video-editing/scripts/pin_set.py"
+          refused() {
+            # Exit 2 alone proves nothing: Python also exits 2 when it cannot
+            # open a script. The reason text has to be pin_set's own.
+            set +e
+            "$1" "$PINS" >/dev/null 2>"$RUNNER_TEMP/reason.txt"
+            CODE=$?
+            set -e
+            cat "$RUNNER_TEMP/reason.txt"
+            test "$CODE" = 2
+            grep -q "Intel Mac pins need Python 3.10, 3.11 or 3.12" "$RUNNER_TEMP/reason.txt"
+          }
+          # A venv left behind by the refused Python, as after a failed setup.
+          python3 -m venv --without-pip ~/video-editor/venv
+          refused ~/video-editor/venv/bin/python
+
+          # The doc's first choice: a python3.12 that is already installed.
+          # This image has one, so no install is needed here.
+          command -v python3.12
+          python3.12 -c 'import platform, sys; print(sys.version); assert platform.machine() == "x86_64"; assert sys.version_info[:2] == (3, 12)'
+          test "$(python3.12 "$PINS")" = requirements-macos-intel.txt
+
+          # Building over the old venv changes nothing: it still runs 3.13.
+          python3.12 -m venv --without-pip ~/video-editor/venv
+          refused ~/video-editor/venv/bin/python
+
+          # With --clear the venv runs 3.12 and takes the Intel pins.
+          python3.12 -m venv --clear ~/video-editor/venv
+          REQ=$(~/video-editor/venv/bin/python "$PINS") || exit 2
+          echo "pins: $REQ"
+          test "$REQ" = requirements-macos-intel.txt
+          test "$(~/video-editor/venv/bin/python -c 'import sys; print("%d.%d" % sys.version_info[:2])')" = "3.12"
+
+          # A later setup run over the now-good venv: reused as it is, no --clear.
+          python3.12 -m venv ~/video-editor/venv
+          test "$(~/video-editor/venv/bin/python "$PINS")" = requirements-macos-intel.txt
+          ~/video-editor/venv/bin/python -m pip --version
+
+      - name: Homebrew still installs Python 3.12 on an Intel Mac (the doc's second choice)
+        run: |
+          PINS="$PLUGIN/skills/video-editing/scripts/pin_set.py"
+          # --skip-link: this image already has a python.org 3.12 in /usr/local/bin,
+          # and linking over it fails. The freshly installed copy is run from its
+          # own folder instead.
+          time brew install --skip-link python@3.12
+          KEG_PY=$(ls "$(brew --cellar python@3.12)"/*/bin/python3.12 | head -1)
+          echo "$KEG_PY"
+          "$KEG_PY" -c 'import platform, sys; print(sys.version); assert platform.machine() == "x86_64"; assert sys.version_info[:2] == (3, 12)'
+          test "$("$KEG_PY" "$PINS")" = requirements-macos-intel.txt

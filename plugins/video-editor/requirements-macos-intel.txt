@@ -1,0 +1,15 @@
+# Pinned Python environment for the video-editor plugin on Intel Macs (x86_64).
+# Installed by /video-editor:video-setup into ~/video-editor/venv when the
+# interpreter is x86_64 on macOS (skills/video-editing/scripts/pin_set.py
+# makes the choice). Needs Python 3.10, 3.11 or 3.12.
+#
+# torch and numba no longer publish Intel Mac wheels, so those two are held at
+# their last Intel Mac releases, and numpy is held at 1.x because that torch
+# build was compiled against numpy 1. The other pins match requirements.txt.
+# Keep the package list identical to requirements.txt.
+openai-whisper==20250625
+torch==2.2.2
+numpy==1.26.4
+tiktoken==0.13.0
+numba==0.62.1
+Pillow==12.2.0
