@@ -1,0 +1,199 @@
+name: Intel Mac check
+
+# Runs the video-editor setup path on a real Intel Mac (x86_64), which no
+# Apple Silicon machine can do. It installs the Intel pin set the way
+# /video-editor:video-setup does, runs the test suite, transcribes the
+# known-speech fixture and renders the Remotion smoke still.
+#
+# Triggers: a push to the Intel pin set branch, or by hand before a release.
+
+on:
+  push:
+    branches: [feat/macos-intel-pins]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: intel-mac-check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PLUGIN: ${{ github.workspace }}/plugins/video-editor
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_INSTALL_CLEANUP: "1"
+
+jobs:
+  python:
+    name: Pins, suite, transcription (Python ${{ matrix.python }})
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          architecture: x64
+
+      - name: Host gate
+        run: |
+          uname -m
+          sw_vers
+          test "$(uname -m)" = x86_64
+          test "$(bash "$PLUGIN/scripts/host-check.sh")" = macos
+
+      - name: ffmpeg (video-setup section 1)
+        run: |
+          time brew install ffmpeg
+          ffmpeg -version | head -1
+
+      - name: Python environment (video-setup section 2, macOS branch)
+        run: |
+          python3 --version
+          python3 "$PLUGIN/skills/video-editing/scripts/pin_set.py"
+          python3 -m venv ~/video-editor/venv
+          REQ=$(~/video-editor/venv/bin/python "$PLUGIN/skills/video-editing/scripts/pin_set.py") || exit 2
+          echo "pins: $REQ"
+          test "$REQ" = requirements-macos-intel.txt
+          time ~/video-editor/venv/bin/python -m pip install -r "$PLUGIN/$REQ"
+          ~/video-editor/venv/bin/python -c 'from PIL import Image, ImageDraw, ImageFont'
+
+      - name: Installed versions and chip
+        run: |
+          ~/video-editor/venv/bin/python - <<'EOF'
+          import platform
+          import llvmlite, numba, numpy, PIL, tiktoken, torch
+          print("python", platform.python_version(), platform.machine())
+          print("torch", torch.__version__, "numpy", numpy.__version__, "numba", numba.__version__,
+                "llvmlite", llvmlite.__version__, "tiktoken", tiktoken.__version__, "Pillow", PIL.__version__)
+          assert platform.machine() == "x86_64", platform.machine()
+          assert torch.__version__.startswith("2.2.2"), torch.__version__
+          assert numpy.__version__ == "1.26.4", numpy.__version__
+          assert numba.__version__ == "0.62.1", numba.__version__
+          EOF
+
+      - name: Plugin test suite
+        run: |
+          ~/video-editor/venv/bin/python -m pip install --quiet pytest
+          cd "$PLUGIN/skills/video-editing/scripts"
+          ~/video-editor/venv/bin/python -m pytest -q
+
+      - name: Known-speech transcription, medium model (video-setup section 3)
+        run: |
+          ~/video-editor/venv/bin/python - <<'EOF'
+          import os, re, time
+          import whisper
+          start = time.time()
+          model = whisper.load_model("medium")
+          loaded = time.time()
+          fixture = os.path.join(os.environ["PLUGIN"], "templates", "fixtures", "known-speech.wav")
+          text = model.transcribe(fixture)["text"].strip()
+          done = time.time()
+          print("transcript:", repr(text))
+          print("model download and load: %.1f s, transcription: %.1f s" % (loaded - start, done - loaded))
+          words = re.sub(r"[^a-z ]", "", text.lower()).split()
+          assert words == "the quick brown fox jumps over the lazy dog".split(), words
+          EOF
+
+      - name: The plugin's transcribe.py (word timestamps)
+        run: |
+          OUT="$RUNNER_TEMP/transcribe-out"
+          mkdir -p "$OUT"
+          ~/video-editor/venv/bin/python "$PLUGIN/skills/video-editing/scripts/transcribe.py" \
+            "$PLUGIN/templates/fixtures/known-speech.wav" "$OUT" \
+            --model medium --ffmpeg "$(command -v ffmpeg)"
+          ~/video-editor/venv/bin/python - "$OUT/work/transcripts/normalized/known-speech.json" <<'EOF'
+          import json, re, sys
+          data = json.load(open(sys.argv[1], encoding="utf-8"))
+          words = [w for s in data.get("segments", []) for w in s.get("words", [])] or data.get("words", [])
+          print("text:", repr(data["text"]), "| word timestamps:", len(words))
+          spoken = re.sub(r"[^a-z ]", "", data["text"].lower()).split()
+          assert spoken == "the quick brown fox jumps over the lazy dog".split(), spoken
+          assert len(words) == 9, len(words)
+          EOF
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: transcript-python-${{ matrix.python }}
+          path: ${{ runner.temp }}/transcribe-out/work/transcripts
+          if-no-files-found: warn
+
+  remotion:
+    name: Remotion runtime and smoke still
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: plugins/video-editor/templates/remotion-finish
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: ffmpeg (video-setup section 1)
+        run: |
+          time brew install ffmpeg
+          ffmpeg -version | head -1
+
+      - name: Locked install (video-setup section 6, step 3)
+        run: |
+          uname -m
+          node --version
+          npm --version
+          npm ci
+          test -f node_modules/@remotion/compositor-darwin-x64/package.json
+          test -f node_modules/@esbuild/darwin-x64/package.json
+          file node_modules/@remotion/compositor-darwin-x64/remotion
+
+      - name: Smoke still (video-setup section 6, step 5)
+        run: |
+          mkdir -p public/jobs/setup-smoke
+          ffmpeg -y -f lavfi -i "color=c=0x1a2633:s=576x1024:d=10:r=30" \
+                 -f lavfi -i "sine=frequency=220:duration=10" \
+                 -c:v libx264 -pix_fmt yuv420p -c:a aac public/jobs/setup-smoke/base.mp4
+          node_modules/.bin/remotion still src/index.ts video-finish check.png --frame=45 \
+            --props=fixtures/smoke-props.json
+          test -s check.png
+          file check.png
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: remotion-smoke-still
+          path: plugins/video-editor/templates/remotion-finish/check.png
+          if-no-files-found: warn
+
+  refusal:
+    name: Unsupported Pythons are refused
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          architecture: x64
+
+      - name: Python 3.13 and the system Python both exit 2 with the reason
+        run: |
+          for PY in python3 /usr/bin/python3; do
+            "$PY" --version
+            set +e
+            OUT=$("$PY" "$PLUGIN/skills/video-editing/scripts/pin_set.py" 2>reason.txt)
+            CODE=$?
+            set -e
+            cat reason.txt
+            test "$CODE" = 2
+            test -z "$OUT"
+            grep -q "Intel Mac pins need Python 3.10, 3.11 or 3.12" reason.txt
+          done
