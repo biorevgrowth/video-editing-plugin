@@ -11,19 +11,19 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@remotion/bundler": "4.0.438",
-    "@remotion/cli": "4.0.438",
-    "@remotion/google-fonts": "4.0.438",
-    "@remotion/media": "4.0.438",
-    "@remotion/renderer": "4.0.438",
+    "@remotion/bundler": "4.0.549",
+    "@remotion/cli": "4.0.549",
+    "@remotion/google-fonts": "4.0.549",
+    "@remotion/media": "4.0.549",
+    "@remotion/renderer": "4.0.549",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "remotion": "4.0.438",
+    "remotion": "4.0.549",
     "tsx": "4.21.0",
     "typescript": "5.9.3",
-    "zod": "4.3.6"
+    "zod": "4.6.7"
   },
   "optionalDependencies": {
     "@esbuild/darwin-arm64": "0.28.1"
