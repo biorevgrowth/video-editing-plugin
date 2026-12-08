@@ -2,6 +2,10 @@
 
 Transcript-first video editing driven by Claude Code. Claude transcribes your footage locally, proposes a storyboard you approve before anything is cut, then executes the edit: FFmpeg picture cuts, a graded look you pick, kinetic captions and finishing graphics rendered with Remotion, and measured delivery QA. Everything renders on your machine; your footage never leaves it by default.
 
+## New in 1.6.0
+
+- Remotion 4.0.549 (was 4.0.438) in the render runtime. Finished renders are unchanged: the same job rendered on both versions gives identical frames. Run `/video-editor:video-setup` after updating so the runtime moves to the new version.
+
 ## New in 1.5.0
 
 - Intel Macs: setup installs a separate set of pinned Python packages on an Intel Mac (torch 2.2.2, numba 0.62.1, numpy 1.26.4), because the newer builds are published for Apple Silicon only. An Intel Mac needs Python 3.10, 3.11 or 3.12; setup offers 3.12 when it is missing.
