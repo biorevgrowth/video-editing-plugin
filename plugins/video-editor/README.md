@@ -26,15 +26,9 @@ Transcript-first video editing driven by Claude Code. Claude transcribes your fo
 - Configure an existing licensed music library, trim leading silence from the music bed, and use the same client word list for final speech QA.
 - Include Pillow in setup for the caption PNG fallback.
 
-## Private GitHub access
+## GitHub access
 
-You must already be a read collaborator on this repository. Before opening Claude Code, verify in a terminal:
-
-```bash
-gh auth status
-```
-
-If that fails, run `gh auth login`, complete the browser flow, and confirm `gh auth status` succeeds.
+None needed. The plugin repository is public, so `/plugin marketplace add` reads it without a GitHub account and without anyone granting you access. Installing does need `git` on the machine: macOS provides it with the Xcode command line tools, and on Windows it comes with Git for Windows.
 
 ## Install
 
@@ -48,13 +42,13 @@ Inside Claude Code, run these three commands in order:
 
 Commands from installed plugins are namespaced: type `/video-editor:` and both commands autocomplete. Setup asks before it installs anything and finishes with a PASS/FAIL report.
 
-Zip fallback (only if GitHub access is not workable): unzip the delivered archive, then `/plugin marketplace add /path/to/video-editing-plugin`. This is a one-time channel; every update needs a replacement zip.
+Zip fallback (only if GitHub is not reachable from the machine): unzip the delivered archive, then `/plugin marketplace add /path/to/video-editing-plugin`. This is a one-time channel; every update needs a replacement zip.
 
 ## Install on Windows
 
 1. Confirm you have Windows 10 (version 1809 or later) or Windows 11 on an x64 PC and about 8 GB free. Check that `winget --version` works in PowerShell. If WinGet is missing, install or update [Microsoft App Installer](https://learn.microsoft.com/en-us/windows/package-manager/winget/#install-winget).
 2. Install [Git for Windows](https://git-scm.com/install/windows) and [native Claude Code](https://code.claude.com/docs/en/setup#install-on-native-windows). Launch Claude Code from Git Bash so it can use its Bash tool.
-3. Verify GitHub access as described above, then run the three plugin commands in [Install](#install). Approve the FFmpeg, Python, and Node LTS installs when prompted. If an installer changes PATH and setup cannot find the tool, reopen Git Bash and Claude Code, then rerun `/video-editor:video-setup`.
+3. Run the three plugin commands in [Install](#install). Approve the FFmpeg, Python, and Node LTS installs when prompted. If an installer changes PATH and setup cannot find the tool, reopen Git Bash and Claude Code, then rerun `/video-editor:video-setup`.
 4. When setup reports PASS, make your first edit. A footage path with spaces needs quotes, for example `/video-editor:video-produce your-brand "C:/Users/Jamie/Videos/First edit"`.
 
 ## Requirements
@@ -62,7 +56,7 @@ Zip fallback (only if GitHub access is not workable): unzip the delivered archiv
 - macOS on Apple Silicon or Intel, or Windows 10/11 on x64 (see Windows version and shell requirements above)
 - On an Intel Mac, Python 3.10, 3.11 or 3.12 (setup offers to install 3.12)
 - About 8 GB free disk: the Whisper `medium` transcription model (about 1.5 GB), the Remotion runtime, and working render space
-- A GitHub account with access to this repository
+- `git` on the machine (macOS: the Xcode command line tools; Windows: Git for Windows). No GitHub account or permission
 - Setup installs the remaining approved dependencies (ffmpeg, an isolated Python environment, Node, the official Remotion best-practices skill)
 
 ## Your first edit
